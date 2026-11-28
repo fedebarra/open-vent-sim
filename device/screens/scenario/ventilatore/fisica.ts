@@ -574,6 +574,12 @@ export interface StatoVentilatore {
    */
   origineMacchina?: number
   /**
+   * Da quando vale questo stato del motore, nel tempo del ventilatore
+   * (`motoreDal` nell'istantanea): da lì i blocchi del motore si fanno in
+   * catena, senza salti sul confine (`motore.ts`). Assente: blocchi da soli.
+   */
+  motoreDal?: number
+  /**
    * Quando è cominciata la manovra tenuta, nel tempo del ventilatore
    * (facoltativo). La pausa ferma l'ultimo atto **prima** di questo istante, e
    * lo sforzo del paziente che cade dentro la pausa è il test di occlusione.

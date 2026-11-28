@@ -1031,15 +1031,9 @@ interface Blocco {
 
 type Tipo = 'controllato' | 'volume' | 'pressione' | 'supporto' | 'pav' | 'neurale' | 'cpap'
 
-/**
- * Integra un blocco: da `inizio − CALDO_SEC` a `inizio + BLOCCO_SEC`.
- */
-function integra(stato: StatoVentilatore, inizio: number): Blocco {
-  const t0 = inizio - CALDO_SEC
-  const t1 = inizio + BLOCCO_SEC
-  const p = parametri(stato, t0, t1)
+function bloccoVuoto(inizio: number, conEAdi: boolean): Blocco {
   const n = Math.round(BLOCCO_SEC / PASSO) + 1
-  const out: Blocco = {
+  return {
     inizio,
     paw: new Float32Array(n),
     flusso: new Float32Array(n),
@@ -1051,10 +1045,34 @@ function integra(stato: StatoVentilatore, inizio: number): Blocco {
     fase: new Uint8Array(n),
     trigger: new Uint8Array(n),
     spigolo: new Uint8Array(n),
-    eadi: p.eadi ? new Float32Array(n) : null,
+    eadi: conEAdi ? new Float32Array(n) : null,
     pausa: new Uint8Array(n),
     atti: [],
   }
+}
+
+/** Integra un blocco solo: da `inizio − CALDO_SEC` a `inizio + BLOCCO_SEC`. */
+function integra(stato: StatoVentilatore, inizio: number): Blocco {
+  return integraCatena(stato, inizio, inizio + BLOCCO_SEC).next().value as Blocco
+}
+
+/**
+ * Integra da `primo − CALDO_SEC` a `fino` senza mai ripartire, e dà un blocco
+ * alla volta, da `primo` in poi: l'integratore resta vivo fra un blocco e
+ * l'altro, e l'atto a cavallo del confine è uno solo (`catena`).
+ */
+function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): Generator<Blocco, void, void> {
+  const t0 = primo - CALDO_SEC
+  const t1 = fino
+  const p = parametri(stato, t0, t1)
+  const n = Math.round(BLOCCO_SEC / PASSO) + 1
+  const passiBlocco = n - 1
+  let inizio = primo
+  let out = bloccoVuoto(inizio, p.eadi !== null)
+  let prima: Blocco | null = null
+  // Un atto va al blocco in cui finisce: sul confine, quello che si è appena chiuso
+  const doveChiude = (fine: number, chiudendo: Blocco | null): [Blocco, number] =>
+    fine < inizio && chiudendo ? [chiudendo, chiudendo.inizio] : [out, inizio]
 
   const { modalita, C, R, peep } = p
   const cursoreEAdi = { i: 0 }
@@ -1122,6 +1140,16 @@ function integra(stato: StatoVentilatore, inizio: number): Blocco {
   const passi = Math.round((t1 - t0) / PASSO)
   for (let s = 0; s <= passi; s++) {
     const t = t0 + s * PASSO
+    // Sul confine si passa al blocco dopo prima di tutto: un atto che si chiude
+    // proprio adesso è suo. L'ultimo campione del blocco che finisce è questo
+    // stesso, e si scrive a tutt'e due.
+    const g = s - Math.round(CALDO_SEC / PASSO)
+    let chiudendo: Blocco | null = null
+    if (g > 0 && g === Math.round((inizio - primo) / PASSO) + passiBlocco) {
+      chiudendo = out
+      inizio += BLOCCO_SEC
+      out = bloccoVuoto(inizio, p.eadi !== null)
+    }
     const { valore: pmus, attivo, tosse: inTosse } = pmusDi(p.sforzi, t, cursore)
     const eOra = p.eadi ? eadiA(p, t, cursoreEAdi) : 0
     if (neuro) {
@@ -1242,7 +1270,7 @@ function integra(stato: StatoVentilatore, inizio: number): Blocco {
         // curva deve salire sopra il corrente impostato, come sul monitor vero.
         if (!attoCorrente || attoCorrente.vte >= attoCorrente.vti * 0.5) vDisplay = 0
         if (attoCorrente) {
-          chiudiAtto(attoCorrente, palvSenza, p, out, inizio)
+          chiudiAtto(attoCorrente, palvSenza, p, ...doveChiude(attoCorrente.fine, chiudendo))
           // La maschera staccata: l'atto appena finito ha perso quasi tutto.
           if (p.flussoPausa > 0 && p.perdita > 0) {
             const dato = attoCorrente.vti + attoCorrente.vPersoInsp
@@ -1264,7 +1292,8 @@ function integra(stato: StatoVentilatore, inizio: number): Blocco {
           // Almeno cento millisecondi: con uno sforzo che strappa il trigger
           // apre prima, e un tratto di trenta millisecondi non si vedrebbe.
           const a = Math.max(t, da + 0.1)
-          for (let q = Math.max(0, Math.round((da - inizio) / PASSO)); q <= Math.round((a - inizio) / PASSO) && q < n; q++) out.trigger[q] = 1
+          for (const b of prima ? [prima, out] : [out])
+            for (let q = Math.max(0, Math.round((da - b.inizio) / PASSO)); q <= Math.round((a - b.inizio) / PASSO) && q < n; q++) b.trigger[q] = 1
         }
       }
     }
@@ -1277,7 +1306,7 @@ function integra(stato: StatoVentilatore, inizio: number): Blocco {
       inPausa = true
       persiFila = 0
       tenutaDa = Number.NEGATIVE_INFINITY
-      if (attoCorrente) chiudiAtto(attoCorrente, palvSenza, p, out, inizio)
+      if (attoCorrente) chiudiAtto(attoCorrente, palvSenza, p, ...doveChiude(attoCorrente.fine, chiudendo))
       attoCorrente = null
       inAttesa = null
     }
@@ -1496,7 +1525,7 @@ function integra(stato: StatoVentilatore, inizio: number): Blocco {
       if (flussoPrima <= 0 && Q > 0) {
         vDisplay = Math.max(0, dV)
         if (attoCorrente) {
-          chiudiAtto(attoCorrente, palvSenza, p, out, inizio)
+          chiudiAtto(attoCorrente, palvSenza, p, ...doveChiude(attoCorrente.fine, chiudendo))
           if (p.flussoPausa > 0 && p.perdita > 0) {
             const dato = attoCorrente.vti + attoCorrente.vPersoInsp
             persiFila = dato > 0 && (dato - attoCorrente.vte) / dato > PERDITA_ECCESSIVA ? persiFila + 1 : 0
@@ -1554,26 +1583,33 @@ function integra(stato: StatoVentilatore, inizio: number): Blocco {
     }
 
     // ## Si scrive, se si è dentro il blocco
-    const q = s - Math.round(CALDO_SEC / PASSO)
-    if (q >= 0 && q < n) {
-      out.paw[q] = paw + (p.cardio.ampiezza > 0 ? osc * 0.02 : 0)
-      out.flusso[q] = flussoLmin
-      out.volume[q] = Math.max(0, vDisplay)
-      out.vPolmone[q] = V
-      out.palv[q] = palv
-      out.pmus[q] = pmus
+    const scrivi = (b: Blocco, q: number) => {
+      b.paw[q] = paw + (p.cardio.ampiezza > 0 ? osc * 0.02 : 0)
+      b.flusso[q] = flussoLmin
+      b.volume[q] = Math.max(0, vDisplay)
+      b.vPolmone[q] = V
+      b.palv[q] = palv
+      b.pmus[q] = pmus
       // L'artefatto cardiaco sulla Pes c'è sempre: il cuore sta sopra l'esofago.
-      out.pes[q] = p.pesBase + V / p.Ccw - pmus + cardiaco(t - 0.08, p.cardio.frequenza) * 1
-      out.fase[q] = fase
-      if (out.eadi) out.eadi[q] = eOra
-      if (inPausa) out.pausa[q] = 1
+      b.pes[q] = p.pesBase + V / p.Ccw - pmus + cardiaco(t - 0.08, p.cardio.frequenza) * 1
+      b.fase[q] = fase
+      if (b.eadi) b.eadi[q] = eOra
+      if (inPausa) b.pausa[q] = 1
       // Gli spigoli del volume controllato: il flusso quadro che parte e che
       // si ferma. Sono veri, e chi campiona non li deve arrotondare.
-      if (tipoAtto === 'volume' && fase !== fasePrima) out.spigolo[q] = 1
+      if (tipoAtto === 'volume' && fase !== fasePrima) b.spigolo[q] = 1
+    }
+    if (g >= 0) scrivi(out, g - Math.round((inizio - primo) / PASSO))
+    if (chiudendo) {
+      scrivi(chiudendo, passiBlocco)
+      // un blocco si dà quando è finito anche il dopo: il tratto del trigger si colora all'indietro, e può cadere
+      // ancora nel blocco prima
+      if (prima) yield prima
+      prima = chiudendo
     }
     fasePrima = fase
   }
-  return out
+  if (prima) yield prima
 }
 
 /**
@@ -1657,7 +1693,7 @@ const MEMORIA_MASSIMA = 24
 // dell'impronta si ricorda accanto a loro, il resto sono pochi numeri.
 const IMPRONTE_IMPOSTAZIONI = new WeakMap<object, string>()
 
-function chiave(stato: StatoVentilatore, inizio: number): string {
+function chiaveBase(stato: StatoVentilatore): string {
   let imp = IMPRONTE_IMPOSTAZIONI.get(stato.impostazioni)
   if (imp === undefined) {
     imp = JSON.stringify(stato.impostazioni)
@@ -1667,7 +1703,6 @@ function chiave(stato: StatoVentilatore, inizio: number): string {
   const d = stato.drive
   const a = stato.asincronia
   return [
-    inizio,
     stato.modalita,
     imp,
     f.compliance,
@@ -1700,12 +1735,68 @@ function chiave(stato: StatoVentilatore, inizio: number): string {
     stato.origineMacchina ?? 0,
     stato.paziente.heartRate ?? 80,
     stato.pressioneMassima ?? '-',
-    // solo i colpi che cadono nel blocco o nel suo riscaldamento
-    (stato.tossi ?? [])
-      .filter((c) => c.t >= inizio - CALDO_SEC - 2 && c.t <= inizio + BLOCCO_SEC + 1)
-      .map((c) => `${c.t.toFixed(3)}:${c.forza.toFixed(2)}`)
-      .join(','),
   ].join('|')
+}
+
+
+const colpi = (stato: StatoVentilatore, da: number, a: number) =>
+  (stato.tossi ?? [])
+    .filter((c) => c.t >= da && c.t <= a)
+    .map((c) => `${c.t.toFixed(3)}:${c.forza.toFixed(2)}`)
+    .join(',')
+
+// ## La catena dei blocchi
+//
+// Ogni blocco calcolato da solo, dal suo riscaldamento, va bene finché il
+// polmone dimentica da dove è partito. Con la maschera che perde molto, o certe
+// asincronie, il paziente e il trigger hanno più di un ritmo possibile, e da
+// dove comincia il riscaldamento dipende su quale si assesta: due blocchi vicini
+// raccontavano l'atto a cavallo del confine in due modi, e la curva saltava.
+//
+// Da quando lo stato del motore vale (`motoreDal`, nell'istantanea: tutti gli
+// schermi lo vedono uguale) i blocchi si fanno in catena: un riscaldamento solo,
+// poi l'integratore va avanti senza ripartire (`integraCatena`). Ogni blocco
+// dipende solo dallo stato e da `motoreDal`, quindi è lo stesso su ogni schermo.
+// Una catena dura `CATENA_SEC`: chi chiede un blocco che la cache ha perso la
+// rifà da capo, e così il conto ha un tetto. Senza `motoreDal` (le istantanee di
+// prima) e prima dell'ancora, i blocchi si fanno da soli come sempre.
+
+/** Quanto dura una catena di blocchi, in secondi. */
+export const CATENA_SEC = 1800
+
+function catenaDi(stato: StatoVentilatore, inizio: number): number | null {
+  const dal = stato.motoreDal
+  if (dal === undefined || dal === null || !Number.isFinite(dal)) return null
+  const ancora = Math.floor(dal / BLOCCO_SEC) * BLOCCO_SEC
+  if (inizio < ancora) return null
+  return ancora + Math.floor((inizio - ancora) / CATENA_SEC) * CATENA_SEC
+}
+
+function chiaveCatena(stato: StatoVentilatore, S: number): string {
+  return ['C', S, chiaveBase(stato), colpi(stato, S - CALDO_SEC - 2, S + CATENA_SEC + 1)].join('|')
+}
+
+function chiave(stato: StatoVentilatore, inizio: number): string {
+  const S = catenaDi(stato, inizio)
+  // solo i colpi che cadono nel blocco o nel suo riscaldamento; in catena, quelli di tutta la catena
+  if (S !== null) return [inizio, chiaveCatena(stato, S)].join('|')
+  return [inizio, chiaveBase(stato), colpi(stato, inizio - CALDO_SEC - 2, inizio + BLOCCO_SEC + 1)].join('|')
+}
+
+/**
+ * L'impronta di quello che entra nel motore, senza il tempo: quando cambia,
+ * comincia uno stato nuovo del motore (`motoreDal`, in `batti`).
+ */
+export function improntaMotore(stato: StatoVentilatore): string {
+  return [chiaveBase(stato), colpi(stato, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY)].join('|')
+}
+
+const CATENE = new Map<string, { gen: Generator<Blocco, void, void>; prossimo: number }>()
+const CATENE_MASSIME = 8
+
+function ricorda(k: string, b: Blocco) {
+  MEMORIA.set(k, b)
+  if (MEMORIA.size > MEMORIA_MASSIMA) MEMORIA.delete(MEMORIA.keys().next().value as string)
 }
 
 function blocco(stato: StatoVentilatore, inizio: number): Blocco {
@@ -1716,9 +1807,30 @@ function blocco(stato: StatoVentilatore, inizio: number): Blocco {
     MEMORIA.set(k, b)
     return b
   }
+  const S = catenaDi(stato, inizio)
+  if (S !== null) {
+    const kc = chiaveCatena(stato, S)
+    let c = CATENE.get(kc)
+    // la catena è già andata oltre e il blocco la cache l'ha perso: si rifà da capo
+    if (!c || c.prossimo > inizio) {
+      c = { gen: integraCatena(stato, S, S + CATENA_SEC), prossimo: S }
+      CATENE.delete(kc)
+      CATENE.set(kc, c)
+      if (CATENE.size > CATENE_MASSIME) CATENE.delete(CATENE.keys().next().value as string)
+    }
+    while (c.prossimo <= inizio) {
+      const r = c.gen.next()
+      if (r.done) break
+      const fatto = r.value as Blocco
+      c.prossimo = fatto.inizio + BLOCCO_SEC
+      // quelli di passaggio non si tengono tutti: solo gli ultimi, che servono a chi guarda indietro
+      if (fatto.inizio >= inizio - 3 * BLOCCO_SEC) ricorda([fatto.inizio, kc].join('|'), fatto)
+      if (fatto.inizio === inizio) b = fatto
+    }
+    if (b) return b
+  }
   b = integra(stato, inizio)
-  MEMORIA.set(k, b)
-  if (MEMORIA.size > MEMORIA_MASSIMA) MEMORIA.delete(MEMORIA.keys().next().value as string)
+  ricorda(k, b)
   return b
 }
 
@@ -1855,6 +1967,76 @@ export function attiRecenti(tSec: number, stato: StatoVentilatore, finestra = 20
   return out.sort((x, y) => x.inizio - y.inizio)
 }
 
+// ## Gli inizi degli atti come li disegna lo schermo
+//
+// Un istante lo disegna il blocco in cui cade (`campioneMotore`); un blocco
+// elenca gli atti che vi finiscono, e un atto comincia un passo dopo la fine
+// del precedente. Ogni blocco però si calcola da solo, dal suo riscaldamento:
+// con la maschera che perde molto, o certe asincronie, il paziente e il
+// trigger hanno più di un ritmo possibile, e due blocchi vicini possono
+// raccontare l'atto a cavallo del confine in due modi. Chi cerca dove comincia
+// un atto — i loop, l'atto dopo una regolazione — deve guardare quello che si
+// vede, non l'elenco: l'inizio di un atto che comincia e finisce nel blocco, la
+// fine di uno più un passo se cade ancora lì, l'inizio del blocco se la curva vi
+// salta in un'inspirazione che il blocco prima non aveva. Un'inspirazione che il
+// blocco comincia a ridosso della fine e quello dopo non prosegue né elenca è il
+// gradino fra i due: pochi millesimi sullo schermo, non un atto.
+
+/** Un'inspirazione più corta di così, tagliata dalla fine del blocco, può essere il gradino fra due blocchi. */
+const ATTO_TRONCATO = 0.5
+
+const MEMORIA_INIZI = new Map<string, number[]>()
+
+function iniziDelBlocco(stato: StatoVentilatore, X: number): number[] {
+  const k = chiave(stato, X)
+  const visti = MEMORIA_INIZI.get(k)
+  if (visti) return visti
+  const blocco = (x: number) => Math.floor(x / BLOCCO_SEC) * BLOCCO_SEC
+  const fine = X + BLOCCO_SEC
+  const fase = (x: number) => campioneMotore(x, stato).fase
+  const elencati = attiRecenti(fine - 1e-3, stato, Infinity)
+  const suoi = elencati.filter((a) => blocco(a.fine) === X)
+  const out = new Set<number>()
+  for (const a of suoi) {
+    if (a.inizio >= X) out.add(a.inizio)
+    if (a.fine + PASSO < fine) out.add(a.fine + PASSO)
+  }
+  if (X > 0 && fase(X) === 0 && fase(X - PASSO) !== 0) out.add(X)
+  // un atto che non inspira — l'auto-trigger in piena espirazione, la tosse che lo interrompe subito — il motore lo
+  // conta, ma sullo schermo non comincia niente. In CPAP la macchina non inspira mai e gli atti sono del paziente
+  // (anche uno che comincia qui e finisce nel blocco dopo)
+  const vuoti =
+    stato.modalita === 'CPAP'
+      ? []
+      : [...elencati, ...attiRecenti(fine + BLOCCO_SEC - 1e-3, stato, Infinity)].filter((a) => a.fineInsp - a.inizio < PASSO).map((a) => a.inizio)
+  let inizi = [...out].filter((c) => !vuoti.some((v) => Math.abs(v - c) <= 2 * PASSO)).sort((x, y) => x - y)
+  if (fase(fine - PASSO) === 0 && fase(fine) !== 0) {
+    const dopo = attiRecenti(fine + BLOCCO_SEC - 1e-3, stato, Infinity).filter((a) => blocco(a.fine) === fine)
+    inizi = inizi.filter((c) => c <= fine - ATTO_TRONCATO || dopo.some((a) => Math.abs(a.inizio - c) <= 2 * PASSO))
+  }
+  MEMORIA_INIZI.set(k, inizi)
+  if (MEMORIA_INIZI.size > MEMORIA_MASSIMA * 4) MEMORIA_INIZI.delete(MEMORIA_INIZI.keys().next().value as string)
+  return inizi
+}
+
+/** L'inizio dell'atto disegnato in corso a `tSec`, o null se nei blocchi vicini non comincia niente. */
+export function inizioAttoDisegnato(tSec: number, stato: StatoVentilatore): number | null {
+  for (let X = Math.floor(tSec / BLOCCO_SEC) * BLOCCO_SEC, giri = 0; giri < 4 && X >= 0; X -= BLOCCO_SEC, giri++) {
+    const prima = iniziDelBlocco(stato, X).filter((c) => c <= tSec)
+    if (prima.length) return prima[prima.length - 1]
+  }
+  return null
+}
+
+/** Il primo inizio disegnato dopo `tSec`, entro `entro` secondi, o null. */
+export function prossimoInizioDisegnato(tSec: number, stato: StatoVentilatore, entro: number): number | null {
+  for (let X = Math.floor(tSec / BLOCCO_SEC) * BLOCCO_SEC; X <= tSec + entro; X += BLOCCO_SEC) {
+    const dopo = iniziDelBlocco(stato, X).find((c) => c > tSec && c <= tSec + entro)
+    if (dopo !== undefined) return dopo
+  }
+  return null
+}
+
 // ## Il polmone fermo, per le manovre
 //
 // Le manovre non sono atti: tengono la macchina ferma, o la fanno andare piano,
@@ -1960,5 +2142,7 @@ export function letturaCurvaLenta(stato: StatoVentilatore, durataSec: number): {
 export function svuotaMemoriaMotore(): void {
   MEMORIA.clear()
   MEMORIA_EADI.clear()
+  MEMORIA_INIZI.clear()
+  CATENE.clear()
 }
 

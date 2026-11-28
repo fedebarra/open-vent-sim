@@ -13,7 +13,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { StatoVentilatore } from './fisica'
 import { polmoneOra, tempiRespiro } from './fisica'
 import { puntoOnda } from './onde'
-import { attiRecenti, BLOCCO_SEC, campioneMotore, motoreCopre, PASSO } from './motore'
+import { inizioAttoDisegnato, motoreCopre } from './motore'
 import type { Translate } from '../../../i18n'
 
 type Punto = { paw: number; flusso: number; volume: number }
@@ -33,9 +33,6 @@ function campiona(stato: (t: number) => StatoVentilatore, tFine: number, durata:
 
 /** Sotto questa durata non è un atto: è lo scarto di pochi passi fra due griglie, e il loop sarebbe un punto. */
 const ATTO_MINIMO = 0.05
-
-/** Un'inspirazione più corta di così, tagliata dalla fine del blocco, è il gradino fra due blocchi. */
-const ATTO_TRONCATO = 0.5
 
 /**
  * L'inizio dell'atto in corso all'istante `t`, con lo stato di quell'istante, com'è disegnato sullo schermo.
@@ -58,31 +55,8 @@ export function inizioAtto(al: (t: number) => StatoVentilatore, t: number): numb
   // il polmone com'è a questa PEEP, come lo disegna `puntoOnda`: con lo stato grezzo il motore farebbe un'altra curva
   const m = polmoneOra(s)
   if (motoreCopre(m)) {
-    const blocco = (x: number) => Math.floor(x / BLOCCO_SEC) * BLOCCO_SEC
-    const fase = (x: number) => campioneMotore(x, m).fase
-    for (let X = blocco(t), giri = 0; giri < 4 && X >= 0; X -= BLOCCO_SEC, giri++) {
-      const suoi = attiRecenti(X + BLOCCO_SEC - 1e-3, m, Infinity).filter((a) => blocco(a.fine) === X)
-      const fine = X + BLOCCO_SEC
-      // un'inspirazione che il blocco comincia a ridosso della fine e quello dopo non prosegue può essere il gradino
-      // fra due blocchi che non combaciano (la maschera staccata): sullo schermo pochi millesimi, non un atto. Ma può
-      // anche essere un atto vero e corto che finisce proprio lì: allora il blocco dopo lo elenca anche lui
-      const troncata = fine - ATTO_TRONCATO <= t && fase(fine - PASSO) === 0 && fase(fine) !== 0
-      const dopo = troncata ? attiRecenti(fine + BLOCCO_SEC - 1e-3, m, Infinity).filter((a) => blocco(a.fine) === fine) : []
-      let meglio = -Infinity
-      const candida = (c: number) => {
-        if (c > t || c <= meglio) return
-        if (troncata && c > fine - ATTO_TRONCATO && !dopo.some((a) => Math.abs(a.inizio - c) <= 2 * PASSO)) return
-        meglio = c
-      }
-      for (const a of suoi) {
-        if (a.inizio >= X) candida(a.inizio)
-        if (a.fine + PASSO < fine) candida(a.fine + PASSO)
-      }
-      // e al contrario: se all'inizio del blocco la curva salta in un'inspirazione che il blocco prima non aveva,
-      // sullo schermo un atto comincia lì
-      if (X > 0 && X <= t && fase(X) === 0 && fase(X - PASSO) !== 0) candida(X)
-      if (meglio > -Infinity) return o <= t ? Math.max(meglio, o) : meglio
-    }
+    const inizio = inizioAttoDisegnato(t, m)
+    if (inizio !== null) return o <= t ? Math.max(inizio, o) : inizio
   }
   const Ttot = Math.max(0.5, tempiRespiro(s).Ttot)
   return o + Math.floor((t - o) / Ttot) * Ttot
