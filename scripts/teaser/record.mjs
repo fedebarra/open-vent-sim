@@ -82,6 +82,44 @@ await regia.getByTestId('rec-start').click();
 await vent.getByRole('button', { name: '10s' }).click();
 await vent.waitForTimeout(9000);
 await scene(vent, 'waves', 6000);
+// ---- 3.11: asynchronies from real patients (RAMIC-I), the index, and the teaching mode — filmed here, on the clean
+// patient in VC (no alarms), placed in section 03 by assemble.mjs
+await regia.getByTestId('tab-async').click();
+// what matters sits low on the console: bring the preset row to the middle of the frame
+await regia.getByTestId('async-preset-ramic').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+await scene(regia, 'ramic-console', 4500, async () => { await regia.waitForTimeout(900); await regia.getByTestId('async-preset-ramic').click(); });
+await regia.getByTestId('opt-asinc-didattica').check();
+// a 30 s window shows several breaths; film when an asynchronous one is on screen
+await vent.getByRole('button', { name: '30s' }).click();
+await vent.waitForTimeout(20000);
+const conZona = async () => {
+  for (let i = 0; i < 30; i++) {
+    await vent.locator('.simvent__congela').click();
+    await vent.waitForTimeout(400);
+    if (await vent.getByTestId('zona-asincronia').count()) { await vent.locator('.simvent__congela').click(); return; }
+    await vent.locator('.simvent__congela').click();
+    await vent.waitForTimeout(4000);
+  }
+};
+await conZona();
+await scene(vent, 'teaching', 6000);
+await scene(vent, 'teaching-explain', 7000, async () => {
+  await vent.waitForTimeout(1200);
+  await vent.locator('.simvent__congela').click();
+  await vent.waitForTimeout(1300);
+  await vent.getByTestId('zona-asincronia').last().click({ timeout: 5000 }).catch(() => {});
+});
+await vent.locator('.simvent__congela').click();
+await vent.getByRole('button', { name: '10s' }).click();
+// the index needs whole minutes: let two go by, then open the advanced measures
+await vent.waitForTimeout(110000);
+await regia.getByTestId('async-advanced').locator('summary').click();
+await regia.getByTestId('async-index').evaluate((e) => e.scrollIntoView({ block: 'center' }));
+await scene(regia, 'async-index', 5000);
+await regia.evaluate(() => window.scrollTo(0, 0));
+await regia.getByTestId('patient-clean').click();
+await vent.waitForTimeout(3000);
+
 await regia.getByTestId('tab-patient').click();
 await scene(regia, 'console-live', 5000);
 await scene(regia, 'async-pick', 4500, async () => { await regia.waitForTimeout(900); await regia.getByTestId('case-pc-fame-aria').click(); });
@@ -92,6 +130,7 @@ await regia.getByTestId('cough-fit').click();
 await scene(vent, 'alarm', 5000);
 await regia.getByTestId('tab-patient').click();
 await regia.getByTestId('preset-normale').click();
+
 await vent.getByTestId('vista-eit').click();
 await vent.waitForTimeout(4000);
 await scene(vent, 'eit', 5000);

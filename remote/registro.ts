@@ -47,6 +47,8 @@ export const PARAMETRI_REGISTRO: { key: string; label: string; unit: string; col
   // OVS 3.8: only with the EAdi catheter mounted (null otherwise, and not sampled).
   { key: 'eadiPeak', label: 'EAdi peak', unit: 'µV', color: '#d9f99d' },
   { key: 'eadiMin', label: 'EAdi min', unit: 'µV', color: '#65a30d' },
+  // OVS 3.11: the asynchrony index of the last two minutes, counted by the engine (events / breaths + ineffective efforts).
+  { key: 'ai', label: 'AI', unit: '%', color: '#e879f9' },
 ];
 
 /** Same knob touched again within this window → one grouped line. */

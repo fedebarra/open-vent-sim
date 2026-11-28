@@ -3,7 +3,7 @@
  * the patient – lung, drive, vitals, asynchronies – and the machine; fires
  * timed events; records the session log.
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { createLink, Link, LinkStatus } from './link';
 import type { RemoteCommand, RemoteEvent, ServerMessage, VentInfo, VentSnapshot } from './protocol';
@@ -12,6 +12,8 @@ import { rt, RemoteStrings, ventName } from './strings';
 import { MiniWaves } from './MiniWaves';
 import { EVENT_LIBRARY, SequenceStep, parseSequence, EventDef } from './events';
 import { comandiScenario, parseScenario, scenarioDa } from './scenario';
+import { orologio, statoDa } from '../device/screens/scenario/ventilatore/istantanea';
+import { entropiaPaw, ptpMus } from '../device/screens/scenario/ventilatore/sforzo';
 import { SCENARI_PRONTI, type ScenarioPronto } from './scenari';
 import { Tour } from '../tour/Tour';
 import { REGIA_STEPS } from '../tour/regia';
@@ -22,8 +24,8 @@ import { Categoria, Registro, nuovoRegistro, vociAllarmi, PASSO_CAMPIONE_MS, leg
 import { useLanguage } from '../src/contexts/LanguageContext';
 import { translate } from '../device/i18n';
 import type { ComandoPaziente, VentIstantanea, AzioneVentilatore } from '../device/remoteTypes';
-import { PEEP_MINIMA_RI, PRESET_FISIOLOGIA, RECLUTAMENTO_SECONDI, sovradistensioneDi, trasmissioneToracica } from '../device/screens/scenario/ventilatore/fisica';
-import { PRESET_ASINCRONIA, TIPI_ASINCRONIA, elencoAsincronie, type TipoAsincronia } from '../device/screens/scenario/ventilatore/asincronie';
+import { PEEP_MINIMA_RI, polmoneOra, PRESET_FISIOLOGIA, RECLUTAMENTO_SECONDI, sovradistensioneDi, trasmissioneToracica } from '../device/screens/scenario/ventilatore/fisica';
+import { GRAPPOLI_COMPRESSI, GRAPPOLI_DAL_VERO, NOMI_LIVELLI, PRESET_ASINCRONIA, RAMIC_PESI, TIPI_ASINCRONIA, asincroniaPossibile, caricoSostenuto, elencoAsincronie, indiceUltimi, livelloGrappolo, presetRamic, type TipoAsincronia } from '../device/screens/scenario/ventilatore/asincronie';
 import { MODALITA_PER_AMBIENTE, PARAMETRI, impostazioniVisibili, type ChiaveImpostazione } from '../device/screens/scenario/ventilatore/parametri';
 import { ALLARMI, completo, gravitaDi, type ChiaveAllarme, type EstremoLimite } from '../device/screens/scenario/ventilatore/allarmi';
 import { NOME_AMBIENTE, NOME_ASINCRONIA, NOME_MODALITA, NOME_PRESET, NOME_MANOVRA, NOME_QUADRO } from '../device/screens/scenario/ventilatore/nomi';
@@ -88,7 +90,8 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
       const at = Date.now();
       const samples = (Object.entries(snapsRef.current) as [string, VentSnapshot][]).filter(([, sn]) => sn.ventilatore).map(([vent, sn]) => {
         const v = sn.ventilatore!; const m = v.misure as any;
-        return { at, vent, v: Object.fromEntries(Object.entries({ spo2: m.spo2 ?? v.paziente.spo2, etco2: m.etco2 ?? v.paziente.etco2, pPeak: m.pPeak, peep: v.impostazioni.peep, vte: m.volumeExpired, f: m.measuredFrequency, fio2: v.impostazioni.fio2, hr: v.paziente.heartRate, eadiPeak: m.eadiPicco, eadiMin: m.eadiMin }).filter(([, x]) => x !== null && x !== undefined && Number.isFinite(Number(x))).map(([k, x]) => [k, Number(x)])) };
+        const ai = indiceUltimi(v.asincronieMinuti, orologio(v), 2);
+        return { at, vent, v: Object.fromEntries(Object.entries({ spo2: m.spo2 ?? v.paziente.spo2, etco2: m.etco2 ?? v.paziente.etco2, pPeak: m.pPeak, peep: v.impostazioni.peep, vte: m.volumeExpired, f: m.measuredFrequency, fio2: v.impostazioni.fio2, hr: v.paziente.heartRate, eadiPeak: m.eadiPicco, eadiMin: m.eadiMin, ai: ai ? Math.round(ai.indice * 1000) / 10 : null }).filter(([, x]) => x !== null && x !== undefined && Number.isFinite(Number(x))).map(([k, x]) => [k, Number(x)])) };
       });
       if (samples.length) setRegistro((r) => r ? { ...r, campioni: [...r.campioni, ...samples] } : r);
     }, PASSO_CAMPIONE_MS);
@@ -116,6 +119,23 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
     const cat: Categoria = l.source === 'device' || l.kind?.startsWith('allarme') ? 'allarmi' : l.source === 'director' ? (l.kind === 'paziente' ? 'paziente' : 'regia') : 'ventilatore';
     addVoce(l.at, l.vent, cat, l.source === 'device' ? 'system' : l.source, l.text, l.kind && l.kind.startsWith('parametro') ? `${l.kind}` : undefined);
   }, [addVoce]);
+  // OVS 3.11: a sustained asynchrony burden goes in the log (and the recording) when it starts and when it ends. It is
+  // the console's own reading, not an alarm of the learner's ventilator: it is filed under the director.
+  const caricoRef = useRef<Record<string, boolean>>({});
+  const [confermaPulito, setConfermaPulito] = useState(false);
+  useEffect(() => {
+    const id = setInterval(() => {
+      for (const [vent, sn] of Object.entries(snapsRef.current) as [string, VentSnapshot][]) {
+        const v = sn.ventilatore; if (!v) continue;
+        const ora = caricoSostenuto(v.asincronieMinuti, orologio(v));
+        if (ora === !!caricoRef.current[vent]) continue;
+        caricoRef.current[vent] = ora;
+        const ai = indiceUltimi(v.asincronieMinuti, orologio(v), 3);
+        addLog({ at: Date.now(), vent, text: ora ? `${s.asyncBurdenOn} (AI ${Math.round((ai?.indice ?? 0) * 100)}%)` : s.asyncBurdenOff, source: 'director', kind: 'regia-carico' });
+      }
+    }, 5000);
+    return () => clearInterval(id);
+  }, [addLog, s]);
 
   useEffect(() => {
     const link = createLink({
@@ -165,6 +185,15 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
   const targets = useCallback((): string[] => sendAll ? ventsRef.current.filter((v) => v.connected).map((v) => v.id) : selected ? [selected] : [], [sendAll, selected]);
 
   const sendRaw = (to: string, cmd: RemoteCommand) => linkRef.current?.send({ t: 'cmd', to, cmd, cmdId: Math.random().toString(36).slice(2) });
+  // OVS 3.11: the teaching options go in the log too: at debrief one must know whether learners were helped
+  const opzioneDidattica = (quale: 'tracce' | 'asincronie', on: boolean) => {
+    const nome = quale === 'tracce' ? s.teachingTraces : s.teachingAsync;
+    for (const id of targets()) {
+      sendRaw(id, quale === 'tracce' ? { type: 'opzioni', pressioniDidattiche: on } : { type: 'opzioni', asincronieDidattiche: on });
+      addLog({ at: Date.now(), vent: id, text: `${nome}: ${on ? 'ON' : 'OFF'}`, source: 'director', kind: 'regia-didattica' });
+    }
+    setFlash(`${s.applied}: ${nome} ${on ? 'ON' : 'OFF'}`);
+  };
 
   /** Machine command, applied as if the learner touched the screen. */
   const azione = useCallback((a: AzioneVentilatore, label: string) => {
@@ -313,7 +342,7 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
         </aside>
 
         <main className="space-y-3 min-w-0">
-          <Card title={vent ? ventName(vent.name, language) : s.ventilators} right={ist && <Summary ist={ist} s={s} tr={tr} />}>
+          <Card title={vent ? ventName(vent.name, language) : s.ventilators} right={ist && <Summary ist={ist} s={s} tr={tr} teaching={!!snap?.asincronieDidattiche} />}>
             {!snap ? <p className="text-slate-400 py-8 text-center">{vent ? s.waitingData : s.noVentilators}</p>
               : !ist ? <p className="text-slate-400 py-8 text-center">{(s as any)['screen_' + snap.screen] || snap.screen}</p> : (
                 <div data-tour="regia-ventilatore">
@@ -335,7 +364,22 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
                   {{ patient: s.tabPatient, async: s.tabAsync, mechanics: s.tabMechanics, lung: s.tabLung, diaphragm: s.tabDiaphragm, gas: s.tabGas, machine: s.tabMachine, alarms: s.tabAlarms, events: s.tabEvents }[k]}
                 </button>
               ))}
-              <label className="ml-auto flex items-center gap-2 text-slate-300 pb-1 pr-2">{s.sendTo}:
+              <button data-testid="patient-clean" title={s.cleanPatientHint} disabled={!ist} onClick={() => {
+                // to the whole class: a second click confirms
+                if (sendAll && !confermaPulito) { setConfermaPulito(true); setTimeout(() => setConfermaPulito(false), 3000); return; }
+                setConfermaPulito(false);
+                const normale = PRESET_FISIOLOGIA.normale;
+                paziente({
+                  preset: 'normale', asincronia: null,
+                  fisiologia: { monopolmonare: null, perditaCuffia: 0, valvolaEspiratoria: 0 } as any,
+                  drive: { ...normale.drive, variabilita: 0, espirioAttivo: 0, forma: null, responsivo: false, forza: 1 } as any,
+                  vitali: { spo2: 98, etco2: 38, heartRate: 75, map: 85 }, scambio: 'predefiniti',
+                }, s.cleanPatient, 0);
+                setRamps((r) => r.filter((x) => !targets().includes(x.vent)));
+                opzioneDidattica('asincronie', false);
+                opzioneDidattica('tracce', false);
+              }} className={`ml-auto mb-1 px-3 py-1 rounded-lg border text-sm disabled:opacity-40 ${confermaPulito ? 'bg-amber-700 border-amber-400' : 'bg-slate-800 border-slate-600 hover:border-emerald-500'}`}>{confermaPulito ? s.cleanPatientConfirmAll : s.cleanPatient}</button>
+              <label className="flex items-center gap-2 text-slate-300 pb-1 pr-2">{s.sendTo}:
                 <select data-testid="send-to" value={sendAll ? 'all' : 'one'} onChange={(e) => setSendAll(e.target.value === 'all')} className="bg-slate-800 border border-slate-700 rounded px-2 py-1">
                   <option value="one">{s.sendToThis}</option><option value="all">{s.sendToAll}</option>
                 </select>
@@ -344,12 +388,12 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
             <div className="p-3">
               {!ist && tab !== 'events' ? <p className="text-slate-400">{s.notRunning}</p> : <>
                 {tab === 'patient' && ist && <PatientTab key={selected!} s={s} tr={tr} ist={ist} onApply={paziente} azione={azione} ramps={ramps.filter((r) => targets().includes(r.vent))} onStopRamps={() => setRamps([])} />}
-                {tab === 'async' && ist && <AsyncTab key={selected!} s={s} tr={tr} ist={ist} onApply={paziente} />}
+                {tab === 'async' && ist && <AsyncTab key={selected!} s={s} tr={tr} ist={ist} onApply={paziente} teaching={!!snap?.asincronieDidattiche} onTeaching={(on) => opzioneDidattica('asincronie', on)} />}
                 {tab === 'mechanics' && ist && <MechanicsTab key={selected!} s={s} tr={tr} ist={ist} onApply={paziente} />}
                 {tab === 'lung' && ist && <LungTab key={selected!} s={s} ist={ist} onApply={paziente} onRecruit={() => azione({ tipo: 'manovra', manovra: 'reclutamento' }, s.recruitmentStart)} />}
                 {tab === 'diaphragm' && ist && <DiaframmaTab key={selected!} s={s} ist={ist} onApply={paziente} />}
                 {tab === 'gas' && ist && <ScambioTab key={selected!} s={s} ist={ist} onApply={paziente} />}
-                {tab === 'machine' && ist && <MachineTab s={s} tr={tr} ist={ist} azione={azione} onPaziente={paziente} opzioni={(on) => { targets().forEach((id) => sendRaw(id, { type: 'opzioni', pressioniDidattiche: on })); setFlash(`${s.applied}: ${s.teachingTraces} ${on ? 'ON' : 'OFF'}`); }} />}
+                {tab === 'machine' && ist && <MachineTab s={s} tr={tr} ist={ist} azione={azione} onPaziente={paziente} tracce={!!snap?.didattica} opzioni={(on) => opzioneDidattica('tracce', on)} />}
                 {tab === 'alarms' && ist && <AlarmsTab s={s} tr={tr} ist={ist} azione={azione} />}
               </>}
               {tab === 'events' && <EventsTab s={s} steps={steps} setSteps={setSteps} seq={seq} setSeq={setSeq} fire={fireEvent} />}
@@ -362,10 +406,10 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
             <div className="max-h-[78vh] overflow-y-auto space-y-1 text-xs" data-testid="regia-log">
               {log.length === 0 && <p className="text-slate-500">{s.logEmpty}</p>}
               {[...log].reverse().map((l, i) => (
-                <div key={i} className={`border-l-2 pl-2 ${l.source === 'director' ? 'border-amber-400' : l.source === 'device' ? 'border-red-400' : 'border-sky-400'}`}>
+                <div key={i} className={`border-l-2 pl-2 ${l.kind === 'regia-carico' ? 'border-fuchsia-400' : l.source === 'director' ? 'border-amber-400' : l.source === 'device' ? 'border-red-400' : 'border-sky-400'}`}>
                   <span className="text-slate-500">{new Date(l.at).toLocaleTimeString()}</span>{' '}
                   <span className="text-slate-400">{ventName(vents.find((v) => v.id === l.vent)?.name || l.vent, language)}</span>{' '}
-                  <span className={l.source === 'director' ? 'text-amber-200' : 'text-sky-200'}>[{l.source === 'director' ? s.director : l.source === 'device' ? s.system : s.learner}]</span>{' '}
+                  <span className={l.kind === 'regia-carico' ? 'text-fuchsia-200' : l.source === 'director' ? 'text-amber-200' : 'text-sky-200'}>[{l.kind === 'regia-carico' ? s.indexTag : l.source === 'director' ? s.director : l.source === 'device' ? s.system : s.learner}]</span>{' '}
                   <span className="break-words">{l.text}</span>
                 </div>
               ))}
@@ -456,18 +500,22 @@ const VentRow: React.FC<{ v: VentInfo; snap?: VentSnapshot; s: RemoteStrings; tr
           ? `${tr(NOME_AMBIENTE[ist.ambiente])} · ${ist.modalita} · ${ist.ventilando ? s.ventilating : s.standby}`
           : (s as any)['screen_' + snap.screen] || snap.screen}
         {ist && ist.allarmi.length > 0 && <span className={`ml-1 ${ist.allarmi.some((a) => gravitaDi(a) === 'rosso') ? 'text-red-400' : 'text-amber-400'}`}>● {ist.allarmi.length}</span>}
+        {snap?.asincronieDidattiche && <span data-testid={`pill-teaching-${v.id}`} className="ml-1 px-1.5 rounded bg-fuchsia-900/60 text-fuchsia-200 text-[10px] font-semibold whitespace-nowrap inline-block">{s.pillTeaching}</span>}
+        {ist && caricoSostenuto(ist.asincronieMinuti, orologio(ist)) && <span data-testid={`pill-burden-${v.id}`} title={s.asyncBurdenOn} className="ml-1 px-1.5 rounded bg-red-900/70 text-red-200 text-[10px] font-semibold whitespace-nowrap inline-block">{s.pillBurden}</span>}
       </div>
     </li>
   );
 };
 
-const Summary: React.FC<{ ist: VentIstantanea; s: RemoteStrings; tr: Tr }> = ({ ist, s, tr }) => (
+const Summary: React.FC<{ ist: VentIstantanea; s: RemoteStrings; tr: Tr; teaching?: boolean }> = ({ ist, s, tr, teaching }) => (
   <span className="text-xs text-slate-300 flex gap-2 items-center">
     <span>{tr(NOME_AMBIENTE[ist.ambiente])}</span>
     <span className="px-2 py-0.5 rounded bg-sky-900 border border-sky-700 font-semibold">{ist.modalita}</span>
     <span className={ist.ventilando ? 'text-green-400' : 'text-slate-400'}>{ist.ventilando ? `● ${s.ventilating}` : s.standby}</span>
     {ist.ambiente === 'anestesia' && ist.respiro === 'manuale' && <span>({s.manual})</span>}
     {ist.manovra && <span className="text-amber-300">⏸ {tr(NOME_MANOVRA[ist.manovra])}</span>}
+    {teaching && <span className="px-2 py-0.5 rounded bg-fuchsia-900/60 border border-fuchsia-600 text-fuchsia-200 font-semibold">{s.pillTeaching}</span>}
+    {caricoSostenuto(ist.asincronieMinuti, orologio(ist)) && <span className="px-2 py-0.5 rounded bg-red-900/70 border border-red-600 text-red-200 font-semibold">{s.pillBurden}</span>}
   </span>
 );
 
@@ -603,7 +651,68 @@ const PatientTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAp
 };
 
 // ---------------------------------------------------------------- Async tab
-const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onApply: (p: Patch, label: string, rampSec: number) => void }> = ({ s, tr, ist, onApply }) => {
+/**
+ * A checkbox for a state that lives on the ventilator: it follows the click at once, then what the ventilator says
+ * (its snapshot), so coming back to the tab shows the truth.
+ */
+function useStatoVentilatore(dalVentilatore: boolean): [boolean, (v: boolean) => void] {
+  const [voluto, setVoluto] = useState<boolean | null>(null);
+  useEffect(() => { if (voluto !== null && voluto === dalVentilatore) setVoluto(null); }, [voluto, dalVentilatore]);
+  return [voluto ?? dalVentilatore, setVoluto];
+}
+
+/** OVS 3.11: the asynchrony index, counted by the engine — last 2 and 10 minutes, by type, and the sustained burden. */
+/** The advanced fold stays as the instructor left it, across tab changes. */
+const avanzateAperte = { v: false };
+
+const IndiceAsincronia: React.FC<{ s: RemoteStrings; name: (k: TipoAsincronia) => string; ist: VentIstantanea }> = ({ s, name, ist }) => {
+  const t = orologio(ist);
+  const due = indiceUltimi(ist.asincronieMinuti, t, 2);
+  const dieci = indiceUltimi(ist.asincronieMinuti, t, 10);
+  const carico = caricoSostenuto(ist.asincronieMinuti, t);
+  const pc = (x: number | undefined) => `${Math.round((x ?? 0) * 100)}%`;
+  // PTPmus (Telias 2023) over two minutes, so the unassisted share does not jump breath to breath; Paw sample entropy
+  // (Sarlabous 2020) over the last minute; every 10 s
+  const passo = Math.floor(t / 10);
+  const letture = useMemo(() => {
+    const st = polmoneOra(statoDa(ist));
+    if (!st.ventilando || t < 70) return null;
+    return { ptp: ptpMus(st, Math.max(10, t - 120), t), se: entropiaPaw(st, t - 60, t) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passo, ist.motoreDal, ist.seme]);
+  return (
+    <div data-testid="async-index" className={`rounded-lg border px-3 py-2 text-xs ${carico ? 'border-red-500 bg-red-950/40' : 'border-slate-700 bg-slate-900'}`}>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline">
+        <span className="text-slate-300 font-semibold">{s.asyncIndex}</span>
+        {!due ? (
+          <span className="text-slate-400" data-testid="async-index-collecting">{s.asyncCollecting}</span>
+        ) : (
+          <>
+            <span>2 min: <b data-testid="async-index-2">{pc(due.indice)}</b></span>
+            <span>10 min: <b>{dieci ? pc(dieci.indice) : '—'}</b></span>
+            {Object.entries(due.perTipo).filter(([, v]) => (v ?? 0) > 0).map(([k, v]) => <span key={k} className="text-slate-300">{name(k as TipoAsincronia)} {pc(v)}</span>)}
+          </>
+        )}
+        {carico && <span data-testid="async-burden" className="text-red-300 font-semibold">{s.asyncBurdenOn}</span>}
+      </div>
+      <details className="mt-1" data-testid="async-advanced" open={avanzateAperte.v} onToggle={(e) => { avanzateAperte.v = (e.currentTarget as HTMLDetailsElement).open; }}>
+        <summary className="cursor-pointer text-slate-400">{s.advancedMeasures}</summary>
+        <p className="text-slate-500 mt-1">{s.asyncIndexLegend}</p>
+        {letture?.ptp && <>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline mt-1 text-slate-300">
+            <span>PTPmus <b data-testid="ptp-total">{Math.round(letture.ptp.totale)}</b> cmH₂O·s/min</span>
+            <span>{s.ptpUnassisted}: <b>{letture.ptp.totale > 0 ? Math.round((letture.ptp.nonAssistito / letture.ptp.totale) * 100) : 0}%</b></span>
+            {letture.se !== null && <span>{s.sampEn}: <b data-testid="sampen">{letture.se.toFixed(2)}</b></span>}
+          </div>
+          <p className="text-slate-500 mt-1">{s.ptpLegend}</p>
+          <p className="text-slate-500">{s.sampEnLegend}</p>
+        </>}
+      </details>
+    </div>
+  );
+};
+
+const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onApply: (p: Patch, label: string, rampSec: number) => void; teaching: boolean; onTeaching: (on: boolean) => void }> = ({ s, tr, ist, onApply, teaching, onTeaching }) => {
   const [tipo, setTipo] = useState<TipoAsincronia | null>(ist.asincronia?.tipo ?? null);
   const [quota, setQuota] = useState(ist.asincronia?.quota ?? 0.5);
   const [grado, setGrado] = useState(ist.asincronia?.grado ?? 2);
@@ -612,22 +721,49 @@ const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAppl
   const [quota2, setQuota2] = useState(ist.asincronia?.insieme?.[0]?.quota ?? 0.25);
   const [freq, setFreq] = useState(num(ist.drive.frequenza, 14));
   const [intens, setIntens] = useState(num(ist.drive.intensita, 0.5));
+  // 3.11: clusters as in RAMIC-I (0 = fixed share)
+  const [grappoli, setGrappoli] = useState<number>(ist.asincronia?.grappoli?.intervalloSec ?? 0);
   const name = (k: TipoAsincronia) => tr(NOME_ASINCRONIA[k]);
+  const ramic = presetRamic(ist.modalita);
+  const ora = orologio(ist);
+  const possibile = (k: TipoAsincronia) => asincroniaPossibile(k, ist.modalita);
+  // the third asynchrony (the RAMIC-I presets carry one): shown, and removable
+  const terzaOra = ist.asincronia?.insieme?.[1] ?? null;
+  // clusters keep their chain when only the share changes; a new choice starts a new chain, in a cluster
+  const grappoliDa = (intervallo: number) =>
+    intervallo > 0 ? { grappoli: { intervalloSec: intervallo, dal: ist.asincronia?.grappoli?.intervalloSec === intervallo ? ist.asincronia.grappoli.dal ?? ora : ora } } : {};
+  const livello = ist.asincronia?.grappoli ? livelloGrappolo(ora, ist.seme, ist.asincronia.grappoli.intervalloSec, ist.asincronia.grappoli.dal) : null;
+  const quotaTotale = ist.asincronia ? elencoAsincronie(ist.asincronia).reduce((x, y) => x + y.quota, 0) : 0;
+  const [didattica, setDidattica] = useStatoVentilatore(teaching);
   return (
     <div className="space-y-3">
-      <p className="text-slate-400 text-xs">{s.asyncIntro}</p>
+      <p className={`text-xs ${teaching ? 'text-fuchsia-300' : 'text-slate-400'}`}>{teaching ? s.asyncIntroTeaching : s.asyncIntro}</p>
+      <IndiceAsincronia s={s} name={name} ist={ist} />
+      <label className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${teaching ? 'border-fuchsia-500 bg-fuchsia-950/30' : 'border-slate-700'}`}>
+        <input type="checkbox" data-testid="opt-asinc-didattica" checked={didattica} onChange={(e) => { setDidattica(e.target.checked); onTeaching(e.target.checked); }} className="accent-fuchsia-400 mt-0.5" />
+        <span className="text-sm"><span className="font-semibold text-slate-200">{s.teachingAsync}</span> <span className="text-xs text-slate-400">· {s.teachingAsyncCaption}</span></span>
+      </label>
       <div className="flex flex-wrap gap-1 items-center">
         <span className="text-slate-400 mr-1">{s.asyncPresets}:</span>
         {Object.entries(PRESET_ASINCRONIA).map(([k, v]) => (
-          <button key={k} data-testid={`async-preset-${k}`} onClick={() => { setTipo(v.asincronia.tipo); setQuota(v.asincronia.quota); setGrado(v.asincronia.grado ?? 2); setTipo2(v.asincronia.insieme?.[0]?.tipo ?? null); setQuota2(v.asincronia.insieme?.[0]?.quota ?? 0.25); setFreq(v.drive.frequenza); setIntens(v.drive.intensita); onApply({ drive: v.drive, asincronia: v.asincronia }, (s as any)['apreset_' + k] || k, 0); }}
+          <button key={k} data-testid={`async-preset-${k}`} onClick={() => { setTipo(v.asincronia.tipo); setQuota(v.asincronia.quota); setGrado(v.asincronia.grado ?? 2); setTipo2(v.asincronia.insieme?.[0]?.tipo ?? null); setQuota2(v.asincronia.insieme?.[0]?.quota ?? 0.25); setGrappoli(v.asincronia.grappoli?.intervalloSec ?? 0); setFreq(v.drive.frequenza); setIntens(v.drive.intensita); onApply({ drive: v.drive, asincronia: v.asincronia }, (s as any)['apreset_' + k] || k, 0); }}
             className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 hover:border-amber-500">{(s as any)['apreset_' + k] || k}</button>
         ))}
+        {ramic && (
+          <button data-testid="async-preset-ramic" title={s.apresetRamicHint} onClick={() => {
+            const a = { ...ramic.asincronia, grappoli: { intervalloSec: ramic.asincronia.grappoli!.intervalloSec, dal: ora } };
+            setTipo(a.tipo); setQuota(a.quota); setTipo2(a.insieme?.[0]?.tipo ?? null); setQuota2(a.insieme?.[0]?.quota ?? 0.25); setGrappoli(a.grappoli.intervalloSec);
+            setFreq(ramic.drive.frequenza); setIntens(ramic.drive.intensita);
+            onApply({ drive: ramic.drive, asincronia: a }, s.apresetRamic, 0);
+          }} className="px-2.5 py-1 rounded bg-slate-800 border border-emerald-700 hover:border-emerald-400">{s.apresetRamic} <span className="text-[10px] text-emerald-300 uppercase">{s.fromRealData}</span></button>
+        )}
       </div>
+      {ramic && <p className="text-xs text-slate-500 -mt-2" data-testid="ramic-what">{s.ramicWhat}</p>}
       <div className="grid grid-cols-2 gap-1">
         {TIPI_ASINCRONIA.map((k) => (
-          <button key={k} data-testid={`async-${k}`} onClick={() => setTipo(k)} className={`text-left px-3 py-2 rounded-lg border ${tipo === k ? 'bg-amber-900/40 border-amber-500' : 'bg-slate-800 border-slate-700 hover:border-slate-500'}`}>
+          <button key={k} data-testid={`async-${k}`} disabled={!possibile(k)} onClick={() => setTipo(k)} className={`text-left px-3 py-2 rounded-lg border disabled:opacity-40 disabled:cursor-not-allowed ${tipo === k ? 'bg-amber-900/40 border-amber-500' : 'bg-slate-800 border-slate-700 hover:border-slate-500'}`}>
             <div className="font-semibold">{name(k)}</div>
-            <div className="text-xs text-slate-400">{(s as any)['ahint_' + k] || ''}</div>
+            <div className="text-xs text-slate-400">{possibile(k) ? (s as any)['ahint_' + k] || '' : s.asyncNotInMode}</div>
           </button>
         ))}
       </div>
@@ -638,22 +774,45 @@ const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAppl
           <span className="text-slate-400">{s.asyncWith}</span>
           <select data-testid="async-with" value={tipo2 ?? ''} onChange={(e) => setTipo2((e.target.value || null) as TipoAsincronia | null)} className="bg-slate-800 border border-slate-700 rounded px-2 py-1.5">
             <option value="">{s.asyncNone}</option>
-            {TIPI_ASINCRONIA.filter((k) => k !== tipo).map((k) => <option key={k} value={k}>{name(k)}</option>)}
+            {TIPI_ASINCRONIA.filter((k) => k !== tipo && possibile(k)).map((k) => <option key={k} value={k}>{name(k)}</option>)}
           </select>
         </label>
         {tipo2 && tipo2 !== tipo ? <Slider label={s.asyncQuotaWith} value={Math.min(quota2, 1 - quota) * 100} min={0} max={Math.max(0, Math.round((1 - quota) * 100))} step={5} unit="%" onChange={(v) => setQuota2(v / 100)} /> : <div />}
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-400">{s.asyncClusters}</span>
+          <select data-testid="async-clusters" value={grappoli} onChange={(e) => setGrappoli(Number(e.target.value))} className="bg-slate-800 border border-slate-700 rounded px-2 py-1.5">
+            <option value={0}>{s.asyncClustersOff}</option>
+            <option value={GRAPPOLI_DAL_VERO}>{s.asyncClustersReal}</option>
+            <option value={GRAPPOLI_COMPRESSI}>{s.asyncClustersFast}</option>
+          </select>
+          {grappoli > 0 && <span className="text-xs text-slate-500">{s.asyncClustersCaption}</span>}
+        </label>
+        <div />
         <Slider label={s.driveRate} value={freq} min={0} max={40} step={1} live={ist.drive.frequenza} nowLabel={s.now} onChange={setFreq} />
         <Slider label={s.driveIntensity} value={intens} min={0} max={1} step={0.05} digits={2} live={ist.drive.intensita} nowLabel={s.now} onChange={setIntens} />
       </div>
-      <div className="flex gap-2 items-center">
-        <button data-testid="async-apply" disabled={!tipo} onClick={() => {
+      <div className="flex flex-wrap gap-2 items-center">
+        <button data-testid="async-apply" disabled={!tipo || !possibile(tipo)} onClick={() => {
           if (!tipo) return;
           const q2 = Math.min(quota2, 1 - quota);
           const insieme = tipo2 && tipo2 !== tipo && q2 > 0 ? [{ tipo: tipo2, quota: q2 }] : undefined;
-          onApply({ asincronia: { tipo, quota, grado, ...(insieme ? { insieme } : {}) }, drive: { frequenza: freq, intensita: intens } }, `${name(tipo)} ${Math.round(quota * 100)}%${insieme ? ` + ${name(insieme[0].tipo)} ${Math.round(q2 * 100)}%` : ''}`, 0);
+          // the third one stays, as shown in its chip, unless removed there
+          const terza = terzaOra && insieme && terzaOra.tipo !== tipo && terzaOra.tipo !== insieme[0].tipo ? [terzaOra] : [];
+          const tutte = insieme ? [...insieme, ...terza] : undefined;
+          onApply({ asincronia: { tipo, quota, grado, ...(tutte ? { insieme: tutte } : {}), ...grappoliDa(grappoli) }, drive: { frequenza: freq, intensita: intens } }, `${name(tipo)} ${Math.round(quota * 100)}%${insieme ? ` + ${name(insieme[0].tipo)} ${Math.round(q2 * 100)}%` : ''}${grappoli > 0 ? ` · ${s.asyncClusters.toLowerCase()}` : ''}`, 0);
         }} className="px-5 py-2 rounded-lg bg-amber-600 disabled:bg-slate-700 font-semibold">{s.apply}</button>
         <button data-testid="async-stop" onClick={() => { setTipo(null); onApply({ asincronia: null }, s.asyncStop, 0); }} className="px-4 py-2 rounded-lg bg-slate-700">{s.asyncStop}</button>
-        <span className="text-xs text-slate-300" data-testid="async-current">{ist.asincronia ? `● ${elencoAsincronie(ist.asincronia).map((x) => `${name(x.tipo)} ${Math.round(x.quota * 100)}%`).join(' + ')}` : ''}</span>
+        {tipo && !possibile(tipo) && <span className="text-xs text-amber-300">{name(tipo)}: {s.asyncNotInMode}</span>}
+        <span className="text-xs text-slate-300" data-testid="async-current">
+          {ist.asincronia ? `● ${elencoAsincronie(ist.asincronia).map((x) => `${name(x.tipo)} ${Math.round(x.quota * 100)}%${possibile(x.tipo) ? '' : ` (${s.asyncHiddenInMode})`}`).join(' + ')}` : ''}
+          {livello !== null && <> · {s.asyncClusters.toLowerCase()}: <b>{(s as any)['livello_' + NOMI_LIVELLI[livello]]}</b> ({s.asyncNowAbout} {Math.round(quotaTotale * RAMIC_PESI[livello] * 100)}%)</>}
+        </span>
+        {terzaOra && (
+          <span data-testid="async-third" className="text-xs px-2 py-0.5 rounded-full bg-slate-800 border border-slate-600">
+            + {name(terzaOra.tipo)} {Math.round(terzaOra.quota * 100)}%{' '}
+            <button aria-label={s.remove} className="ml-1 text-slate-400 hover:text-white" onClick={() => onApply({ asincronia: { ...ist.asincronia!, insieme: ist.asincronia!.insieme!.slice(0, 1) } }, `${s.remove}: ${name(terzaOra.tipo)}`, 0)}>×</button>
+          </span>
+        )}
       </div>
       {/* OVS 3.4: the patient coughs on the machine: Paw up to the high limit, alarm */}
       {ist.ambiente !== 'alto-flusso' && (
@@ -722,6 +881,9 @@ const MechanicsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; on
   const [resp, setResp] = useState(!!d.responsivo);
   const [leakOn, setLeakOn] = useState(typeof f.perditaMaschera === 'number');
   const [leak, setLeak] = useState(num(f.perditaMaschera, 20));
+  // OVS 3.11: artifacts from the 2026 review (fig. 2): cuff leak in invasive ventilation, vibrating exhalation valve
+  const [cuff, setCuff] = useState(num(f.perditaCuffia, 0));
+  const [valve, setValve] = useState(num(f.valvolaEspiratoria, 0));
   // A quadro: the patch is only the fields the picture touches, so the
   // director's other choices stay where they are.
   const toggle = (q: QuadroMeccanica) => {
@@ -733,10 +895,17 @@ const MechanicsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; on
     if (quadro.drive) patch.drive = Object.fromEntries(Object.keys(quadro.drive).map((k) => [k, (next.drive as any)[k]])) as any;
     onApply(patch, `${tr(NOME_QUADRO[q])} ${on ? 'OFF' : 'ON'}`, 0);
   };
+  // the label says what changed: the debrief must show when the leak started
+  const cambi = [
+    [s.cardiacOsc, osc, f.oscillazioniCardiache ?? 0], [s.pesBaseline, pes, f.pesBasale ?? 0], [s.aop, aop, f.aperturaVie ?? 0],
+    [s.expBrake, freno, f.sforzoEspiratorio], [s.activeExp, ea, d.espirioAttivo ?? 0], [s.variability, vari, d.variabilita ?? 0],
+    [s.valveFlutter, valve, f.valvolaEspiratoria ?? 0], ...(ist.ambiente === 'invasiva' ? [[s.cuffLeak, cuff, f.perditaCuffia ?? 0]] : []),
+    ...(ist.ambiente === 'niv' ? [[s.maskLeak, leakOn ? leak : '–', f.perditaMaschera ?? '–']] : []),
+  ].filter(([, nuovo, ora]) => nuovo !== ora).map(([nome, nuovo]) => `${nome} → ${nuovo}`);
   const apply = () => onApply({
-    fisiologia: { oscillazioniCardiache: osc, pesBasale: pes, aperturaVie: aop, sforzoEspiratorio: freno, ...(ist.ambiente === 'niv' ? { perditaMaschera: leakOn ? leak : null } : {}) },
+    fisiologia: { oscillazioniCardiache: osc, pesBasale: pes, aperturaVie: aop, sforzoEspiratorio: freno, valvolaEspiratoria: valve, ...(ist.ambiente === 'niv' ? { perditaMaschera: leakOn ? leak : null } : {}), ...(ist.ambiente === 'invasiva' ? { perditaCuffia: cuff } : {}) },
     drive: { espirioAttivo: ea, variabilita: vari, responsivo: resp, forma: auto ? null : forma },
-  }, s.tabMechanics, 0);
+  }, cambi.length ? cambi.join(' · ') : s.tabMechanics, 0);
   return (
     <div className="space-y-3">
       {ist.ambiente === 'alto-flusso' && <AltoFlussoBox s={s} ist={ist} onApply={onApply} />}
@@ -755,6 +924,8 @@ const MechanicsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; on
         <Slider label={s.expBrake} value={freno} min={0} max={1} step={0.05} digits={2} live={f.sforzoEspiratorio} nowLabel={s.now} onChange={setFreno} />
         <Slider label={s.activeExp} value={ea} min={0} max={1} step={0.05} digits={2} live={d.espirioAttivo ?? 0} nowLabel={s.now} onChange={setEa} />
         <Slider testId="sl-variability" label={s.variability} value={vari} min={0} max={1} step={0.05} digits={2} live={d.variabilita ?? 0} nowLabel={s.now} onChange={setVari} />
+        {ist.ambiente === 'invasiva' && <Slider testId="sl-cuff-leak" label={s.cuffLeak} value={cuff} min={0} max={30} step={1} unit="l/min" live={f.perditaCuffia ?? 0} nowLabel={s.now} onChange={setCuff} />}
+        {ist.ambiente !== 'alto-flusso' && <Slider testId="sl-valve" label={`${s.valveFlutter}${valve > 0 ? ` (${valve < 0.34 ? s.mild : valve < 0.67 ? s.moderate : s.severe})` : ''}`} value={valve} min={0} max={1} step={0.05} digits={2} live={f.valvolaEspiratoria ?? 0} nowLabel={s.now} onChange={setValve} />}
       </div>
       {ist.ambiente === 'niv' && (
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 items-end">
@@ -899,7 +1070,8 @@ const AlarmsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; azion
   );
 };
 
-const MachineTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; azione: (a: AzioneVentilatore, label: string) => void; onPaziente: (p: Patch, label: string, rampSec: number) => void; opzioni: (on: boolean) => void }> = ({ s, tr, ist, azione, onPaziente, opzioni }) => {
+const MachineTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; azione: (a: AzioneVentilatore, label: string) => void; onPaziente: (p: Patch, label: string, rampSec: number) => void; tracce: boolean; opzioni: (on: boolean) => void }> = ({ s, tr, ist, azione, onPaziente, tracce: tracceDalVentilatore, opzioni }) => {
+  const [tracce, setTracce] = useStatoVentilatore(tracceDalVentilatore);
   const [values, setValues] = useState<Record<string, string>>({});
   const scenarioRef = useRef<HTMLInputElement>(null);
   // The scenario: patient and machine as they are now, to a file and back.
@@ -957,7 +1129,7 @@ const MachineTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; azio
         <button data-testid="scenario-load" onClick={() => scenarioRef.current?.click()} className="px-4 py-2 rounded-lg bg-slate-700">{s.scenarioLoad}</button>
         <input ref={scenarioRef} data-testid="scenario-file" type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) caricaScenario(f); e.target.value = ''; }} />
         <label className="flex items-center gap-2 text-slate-300 px-2">
-          <input type="checkbox" data-testid="opt-didattica" onChange={(e) => opzioni(e.target.checked)} className="accent-sky-500" /> {s.teachingTraces}
+          <input type="checkbox" data-testid="opt-didattica" checked={tracce} onChange={(e) => { setTracce(e.target.checked); opzioni(e.target.checked); }} className="accent-sky-500" /> {s.teachingTraces}
         </label>
         {ist.ambiente === 'invasiva' || ist.ambiente === 'anestesia' ? <>
           <button disabled={!ist.ventilando || !!ist.manovra} onClick={() => azione({ tipo: 'manovra', manovra: 'pausa-inspiratoria' }, s.inspHold)} className="px-4 py-2 rounded-lg bg-slate-700 disabled:opacity-40">{s.inspHold}</button>

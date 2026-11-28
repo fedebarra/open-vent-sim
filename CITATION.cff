@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use Open Vent Sim, please cite the article below."
 title: "Open Vent Sim"
 type: software
-version: 3.10.0
+version: 3.11.0
 date-released: 2026-11-28
 license: MIT
 repository-code: "https://github.com/fedebarra/open-vent-sim"
@@ -34,3 +34,140 @@ preferred-citation:
       given-names: Giovanna
     - family-names: Vaschetto
       given-names: Rosanna
+references:
+  - type: dataset
+    title: "Real-time Agnostic Monitoring for Intensive Care (RAMIC-I)"
+    version: "3.0"
+    year: 2025
+    publisher:
+      name: "CORA Repositori de Dades de Recerca"
+    doi: "10.34810/data2509"
+    license: CC-BY-4.0
+    authors:
+      - family-names: Santos-Pulpón
+        given-names: Verónica
+      - family-names: Suñol
+        given-names: Francesc
+      - family-names: López-Aguilar
+        given-names: Josefina
+      - family-names: de Haro
+        given-names: Candelaria
+      - family-names: Fernández-Gonzalo
+        given-names: Sol
+      - family-names: Gomà
+        given-names: Gemma
+      - family-names: Diaz Santos
+        given-names: Emilio
+      - family-names: Huhle
+        given-names: Robert
+      - family-names: Wittenstein
+        given-names: Jakob
+      - family-names: Blanch
+        given-names: Lluís
+      - family-names: Sarlabous
+        given-names: Leonardo
+  - type: article
+    title: "From physiological signals to decisions: Artificial intelligence in mechanical ventilation"
+    journal: "Medicina Clínica"
+    year: 2026
+    volume: 166
+    start: 107620
+    doi: "10.1016/j.medcle.2026.107620"
+    authors:
+      - family-names: Castells-Tortosa
+        given-names: Gerard
+      - family-names: Notó
+        given-names: Marc
+      - family-names: de Haro
+        given-names: Candelaria
+      - family-names: Sarlabous
+        given-names: Leonardo
+      - family-names: Blanch
+        given-names: Lluís
+  - type: article
+    title: "Patient-ventilator asynchronies during mechanical ventilation: current knowledge and research priorities"
+    journal: "Intensive Care Medicine Experimental"
+    year: 2019
+    volume: 7
+    start: 43
+    doi: "10.1186/s40635-019-0234-5"
+    authors:
+      - family-names: de Haro
+        given-names: Candelaria
+  - type: article
+    title: "Predicting patient-ventilator asynchronies with hidden Markov models"
+    journal: "Scientific Reports"
+    year: 2018
+    volume: 8
+    start: 17614
+    doi: "10.1038/s41598-018-36011-0"
+    authors:
+      - family-names: Marchuk
+        given-names: Yulia
+  - type: article
+    title: "Magnitude of synchronous and dyssynchronous inspiratory efforts during mechanical ventilation: a novel method"
+    journal: "American Journal of Respiratory and Critical Care Medicine"
+    year: 2023
+    volume: 207
+    start: 1239
+    end: 1243
+    doi: "10.1164/rccm.202211-2086LE"
+    authors:
+      - family-names: Telias
+        given-names: Irene
+  - type: article
+    title: "Development and validation of a sample entropy-based method to identify complex patient-ventilator interactions during mechanical ventilation"
+    journal: "Scientific Reports"
+    year: 2020
+    volume: 10
+    start: 13911
+    doi: "10.1038/s41598-020-70814-4"
+    authors:
+      - family-names: Sarlabous
+        given-names: Leonardo
+  - type: article
+    title: "Patient-ventilator asynchrony during assisted mechanical ventilation"
+    journal: "Intensive Care Medicine"
+    year: 2006
+    volume: 32
+    start: 1515
+    end: 1522
+    doi: "10.1007/s00134-006-0301-8"
+    authors:
+      - family-names: Thille
+        given-names: Arnaud W.
+  - type: article
+    title: "Asynchronies during mechanical ventilation are associated with mortality"
+    journal: "Intensive Care Medicine"
+    year: 2015
+    volume: 41
+    start: 633
+    end: 641
+    doi: "10.1007/s00134-015-3692-6"
+    authors:
+      - family-names: Blanch
+        given-names: Lluís
+  - type: article
+    title: "Clusters of ineffective efforts during mechanical ventilation: impact on outcome"
+    journal: "Intensive Care Medicine"
+    year: 2017
+    volume: 43
+    start: 184
+    end: 191
+    doi: "10.1007/s00134-016-4593-z"
+    authors:
+      - family-names: Vaporidi
+        given-names: Katerina
+  - type: article
+    title: "Physiological time-series analysis using approximate entropy and sample entropy"
+    journal: "American Journal of Physiology. Heart and Circulatory Physiology"
+    year: 2000
+    volume: 278
+    start: H2039
+    end: H2049
+    doi: "10.1152/ajpheart.2000.278.6.H2039"
+    authors:
+      - family-names: Richman
+        given-names: Joshua S.
+      - family-names: Moorman
+        given-names: J. Randall

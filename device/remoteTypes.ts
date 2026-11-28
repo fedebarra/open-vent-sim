@@ -54,6 +54,8 @@ export interface ComandoPaziente {
 export interface ComandoOpzioni {
   type: 'opzioni'
   pressioniDidattiche?: boolean
+  /** OVS 3.11: asynchronies highlighted and explained on the traces (teaching only, never in a simulation). */
+  asincronieDidattiche?: boolean
 }
 
 export type DeviceRemoteCommand = ComandoAzione | ComandoPaziente | ComandoOpzioni
@@ -77,4 +79,6 @@ export interface DeviceSnapshot {
   language: 'it' | 'en'
   /** OVS 3.3: teaching traces shown, so that mirror screens show them too. */
   didattica?: boolean
+  /** OVS 3.11: asynchronies highlighted, so that mirror screens show them too. */
+  asincronieDidattiche?: boolean
 }

@@ -126,6 +126,20 @@ export interface Fisiologia {
    */
   oscillazioniCardiache?: number
   /**
+   * OVS 3.11: la perdita alla cuffia (o al circuito) in ventilazione invasiva,
+   * l/min a 10 cmH₂O (facoltativa). Il gas che esce dalla cuffia non torna alla
+   * valvola espiratoria: il VTe è più basso del VTi e la curva del volume non
+   * torna a zero (Castells-Tortosa et al., *Med Clin* 2026, fig. 2). In volume
+   * controllato toglie volume al paziente; in pressione la macchina la copre.
+   */
+  perditaCuffia?: number
+  /**
+   * OVS 3.11: la valvola espiratoria che vibra, 0–1 (facoltativa): in
+   * espirazione Paw e flusso oscillano veloci, e un trigger sensibile può
+   * scambiarle per uno sforzo (la stessa figura).
+   */
+  valvolaEspiratoria?: number
+  /**
    * La pressione di apertura delle vie aeree, cmH₂O (facoltativa, 0 se manca).
    *
    * Sotto questa pressione le piccole vie si chiudono e il polmone resta
@@ -573,6 +587,12 @@ export interface StatoVentilatore {
    * successivo. Viaggia nell'istantanea perché tutti gli schermi la vedano uguale.
    */
   origineMacchina?: number
+  /**
+   * Da quando vale questo stato del motore, nel tempo del ventilatore
+   * (`motoreDal` nell'istantanea): da lì i blocchi del motore si fanno in
+   * catena, senza salti sul confine (`motore.ts`). Assente: blocchi da soli.
+   */
+  motoreDal?: number
   /**
    * Quando è cominciata la manovra tenuta, nel tempo del ventilatore
    * (facoltativo). La pausa ferma l'ultimo atto **prima** di questo istante, e
@@ -1323,7 +1343,14 @@ function misuraMacchina(
     // 4-bis) restano sui numeri dell'atto che hanno.
     const dalMotore =
       motoreCopre(statoMotore) &&
-      (modalita === 'PS' || modalita === 'CPAP' || modalita === 'PAV' || modalita === 'NEURO' || imp.triggerControllata === 1 || ambiente === 'niv')
+      (modalita === 'PS' ||
+        modalita === 'CPAP' ||
+        modalita === 'PAV' ||
+        modalita === 'NEURO' ||
+        imp.triggerControllata === 1 ||
+        ambiente === 'niv' ||
+        // OVS 3.11: con la perdita alla cuffia i volumi li sa solo il motore (VTe sotto il VTi, e gli allarmi)
+        (ambiente === 'invasiva' && (fis.perditaCuffia ?? 0) > 0))
     const atti = dalMotore ? attiRecenti(tSec, statoMotore, 20) : []
     // ## Nessun atto contato è un numero, non un ripiego (OVS 3.3)
     //

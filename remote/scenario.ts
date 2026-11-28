@@ -48,7 +48,7 @@ export function scenarioDa(ist: VentIstantanea, name: string): ScenarioFile {
   };
 }
 
-const FIS_NUMERI = ['compliance', 'complianceParete', 'reclutabilita', 'resistenza', 'sforzoEspiratorio', 'limitazioneFlusso', 'secrezioni', 'oscillazioniCardiache', 'aperturaVie', 'pesBasale', 'perditaMaschera', 'isteresi', 'sovradistensione', 'nme', 'lesioneFrenico', 'catetereCm', 'nexCm', 'scartoAnatomicoCm'] as const;
+const FIS_NUMERI = ['compliance', 'complianceParete', 'reclutabilita', 'resistenza', 'sforzoEspiratorio', 'limitazioneFlusso', 'secrezioni', 'oscillazioniCardiache', 'aperturaVie', 'pesBasale', 'perditaMaschera', 'perditaCuffia', 'valvolaEspiratoria', 'isteresi', 'sovradistensione', 'nme', 'lesioneFrenico', 'catetereCm', 'nexCm', 'scartoAnatomicoCm'] as const;
 const DRIVE_NUMERI = ['frequenza', 'intensita', 'forza', 'variabilita', 'espirioAttivo'] as const;
 
 const finito = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -87,7 +87,8 @@ export function parseScenario(text: string): ScenarioFile {
   const voce = (x: any) => (x && typeof x.tipo === 'string' && finito(x.quota) ? { tipo: x.tipo, quota: Math.min(1, Math.max(0, x.quota)), ...(finito(x.grado) ? { grado: x.grado } : {}) } : null);
   const prima = voce(a);
   const insieme = prima && Array.isArray(a.insieme) ? a.insieme.map(voce).filter(Boolean).slice(0, 2) : [];
-  const asincronia = prima ? { ...prima, ...(insieme.length ? { insieme } : {}) } : null;
+  const grappoli = prima && finito(a.grappoli?.intervalloSec) ? { intervalloSec: Math.min(3600, Math.max(30, a.grappoli.intervalloSec)) } : null;
+  const asincronia = prima ? { ...prima, ...(insieme.length ? { insieme } : {}), ...(grappoli ? { grappoli } : {}) } : null;
   const v = d.vitali ?? {};
   const vit = (x: unknown) => (finito(x) ? x : null);
   return {

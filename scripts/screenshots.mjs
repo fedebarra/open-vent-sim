@@ -44,7 +44,16 @@ await vent.waitForTimeout(1500); await shot(vent, '12-learner-asynchrony');
 await regia.getByTestId('tab-machine').click(); await regia.getByTestId('opt-didattica').check(); await regia.getByTestId('tab-async').click();
 await vent.getByTestId('vista-loop').click(); await vent.waitForTimeout(6000); await vent.getByTestId('loop-riferimento').click(); await shot(vent, '21-loops');
 await vent.getByTestId('vista-curve').click(); await vent.getByTestId('vista-palv').click(); await vent.waitForTimeout(12000); await shot(vent, '22-palv-pmus');
+// 3.11: asynchronies as in RAMIC-I, the teaching mode on the learner's screen, the asynchrony index on the console
 await vent.getByTestId('vista-palv').click();
+await regia.getByTestId('tab-async').click(); await regia.getByTestId('async-preset-ramic').click(); await regia.getByTestId('opt-asinc-didattica').check();
+await vent.getByRole('button', { name: '30s' }).click(); await vent.waitForTimeout(20000);
+for (let i = 0; i < 30; i++) { await vent.locator('.simvent__congela').click(); await vent.waitForTimeout(500); if (await vent.getByTestId('zona-asincronia').count()) break; await vent.locator('.simvent__congela').click(); await vent.waitForTimeout(4000); }
+await vent.getByTestId('zona-asincronia').last().click(); await shot(vent, '28-teaching-explain');
+await vent.locator('.simvent__congela').click();
+await regia.waitForTimeout(110000); await regia.getByTestId('async-advanced').locator('summary').click(); await regia.getByTestId('async-index').evaluate((e) => e.scrollIntoView({ block: 'center' })); await shot(regia, '29-regia-async-index'); await regia.evaluate(() => window.scrollTo(0, 0));
+// «Paziente pulito» also turns the teaching traces off: the Palv view goes with them
+await regia.getByTestId('patient-clean').click(); await vent.waitForTimeout(3000);
 await regia.getByTestId('tab-lung').click(); await shot(regia, '13-regia-lung');
 await regia.getByTestId('tab-machine').click(); await regia.getByTestId('param-peep').fill('8'); await regia.getByTestId('param-send-peep').click(); await shot(regia, '14-regia-machine');
 await regia.getByTestId('tab-events').click(); await regia.getByTestId('event-add-bronchospasm').click(); await regia.getByTestId('event-add-desat').click(); await regia.getByTestId('event-add-normal').click(); await shot(regia, '15-regia-events');

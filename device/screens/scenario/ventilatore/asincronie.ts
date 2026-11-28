@@ -178,7 +178,30 @@ export interface ImpostazioniAsincronia {
    * una, e la somma non passa uno.
    */
   insieme?: AsincroniaInsieme[]
+  /**
+   * Le asincronie a grappoli (facoltativo): la quota non è fissa ma va e viene,
+   * come al letto (`pesoGrappolo`). La quota scritta sopra è quella del grappolo.
+   * Assente: la quota è fissa, gli atti asincroni sparsi.
+   */
+  grappoli?: ImpostazioniGrappoli
 }
+
+/** Il ritmo dei grappoli: quanto dura un intervallo della catena, in secondi. */
+export interface ImpostazioniGrappoli {
+  intervalloSec: number
+  /**
+   * Da quando, nel tempo del ventilatore (facoltativo): la catena parte da lì,
+   * nel grappolo — chi applica le asincronie le vuole vedere subito, e poi le
+   * vede andare e venire. Assente: la catena parte dall'accensione, da un
+   * livello qualunque.
+   */
+  dal?: number
+}
+
+/** L'intervallo di RAMIC-I: dieci minuti, i grappoli come al letto. */
+export const GRAPPOLI_DAL_VERO = 600
+/** Compresso per una lezione: un minuto, i grappoli si vedono in un'ora. */
+export const GRAPPOLI_COMPRESSI = 60
 
 /** Una delle asincronie aggiunte: tipo, quota e grado, senza altre dentro. */
 export interface AsincroniaInsieme {
@@ -228,6 +251,219 @@ export function asincroniaDellAtto(
     if (u < soglia) return x
   }
   return null
+}
+
+/**
+ * ## Le asincronie vengono a grappoli
+ *
+ * Al letto non si vedono sparse: ci sono ore tranquille e periodi in cui il
+ * paziente lotta, e chi è in un periodo brutto tende a restarci (Blanch, *Int
+ * Care Med* 2015; Vaporidi 2017; Marchuk, *Sci Rep* 2018, con un modello a
+ * stati nascosti su dieci milioni di atti). Qui è una catena di Markov a
+ * quattro livelli dell'indice di asincronia — sotto l'1%, 1–5%, 5–10%, sopra il
+ * 10% — con i passaggi misurati su RAMIC-I: 155 pazienti ventilati per otto
+ * giorni a Parc Taulí, asincronie contate ogni dieci minuti, 99 mila passaggi
+ * fra intervalli consecutivi dello stesso paziente (Santos-Pulpón et al.,
+ * *RAMIC-I* v3.0, CORA 2025, DOI 10.34810/data2509, CC BY 4.0).
+ *
+ * La quota della regia è quella del grappolo (il livello più alto, dove in
+ * RAMIC-I l'indice medio è il 27,7%); gli altri livelli ne tengono la parte che
+ * hanno nei dati. La catena dipende dal seme e dall'istante: ogni schermo vede
+ * gli stessi grappoli negli stessi punti.
+ */
+export const RAMIC_PASSAGGI: readonly (readonly number[])[] = [
+  [0.8681, 0.1053, 0.0172, 0.0093],
+  [0.3912, 0.4183, 0.1332, 0.0574],
+  [0.1465, 0.2983, 0.3339, 0.2213],
+  [0.0389, 0.0659, 0.1115, 0.7837],
+]
+/** La parte di quota di ogni livello: l'indice medio del livello diviso quello del grappolo (0,1 · 2,53 · 7,24 · 27,72). */
+export const RAMIC_PESI = [0.1 / 27.72, 2.53 / 27.72, 7.24 / 27.72, 1] as const
+/** Quanto tempo si passa in ogni livello, a lungo andare (la distribuzione stazionaria della catena). */
+export const RAMIC_STAZIONARIA = [0.6155, 0.1656, 0.0734, 0.1455] as const
+
+const CATENE_GRAPPOLI = new Map<string, number[]>()
+
+function scegli(u: number, p: readonly number[]): number {
+  let somma = 0
+  for (let i = 0; i < p.length; i++) {
+    somma += p[i]
+    if (u < somma) return i
+  }
+  return p.length - 1
+}
+
+/**
+ * Il livello di asincronia dell'intervallo in cui cade `tSec`: 0 il più tranquillo, 3 il grappolo. Con `dal` la
+ * catena parte da lì, nel grappolo; senza, dall'accensione, da un livello qualunque.
+ */
+export function livelloGrappolo(tSec: number, seme: number, intervalloSec: number, dal?: number): number {
+  const passo = Math.max(1, intervalloSec)
+  const zero = dal ?? 0
+  const k = Math.max(0, Math.floor((tSec - zero) / passo))
+  const chiave = `${seme}|${passo}|${dal ?? '-'}`
+  let livelli = CATENE_GRAPPOLI.get(chiave)
+  if (!livelli) {
+    livelli = [dal !== undefined ? 3 : scegli(estrazione(seme + 41, 0), RAMIC_STAZIONARIA)]
+    CATENE_GRAPPOLI.set(chiave, livelli)
+  }
+  while (livelli.length <= k) livelli.push(scegli(estrazione(seme + 41, livelli.length), RAMIC_PASSAGGI[livelli[livelli.length - 1]]))
+  return livelli[k]
+}
+
+/** I nomi dei livelli, per chi conduce. */
+export const NOMI_LIVELLI = ['calmo', 'basso', 'medio', 'grappolo'] as const
+
+/** Quanto della quota vale a `tSec`: uno senza grappoli, il peso del livello con. */
+export function pesoGrappolo(tSec: number, impostazioni: ImpostazioniAsincronia | null | undefined, seme: number): number {
+  const g = impostazioni?.grappoli
+  if (!g || !(g.intervalloSec > 0)) return 1
+  return RAMIC_PESI[livelloGrappolo(tSec, seme, g.intervalloSec, g.dal)]
+}
+
+/**
+ * Le asincronie come le ha la modalità, in RAMIC-I: quali tipi, in che
+ * proporzione, e quante dentro un grappolo (l'indice medio del livello più
+ * alto è 27,7%). In volume controllato è il reverse triggering — da solo o con
+ * l'impilamento degli atti — con gli sforzi inefficaci e un po' di doppio
+ * trigger; in pressione di supporto il ciclaggio precoce e gli sforzi
+ * inefficaci. Il reverse triggering con impilamento qui è il reverse
+ * triggering: è il motore che lo fa impilare quando lo sforzo dura oltre il Ti.
+ *
+ * Le quote sono **tarate sul disegnato**, non copiate: le asincronie si
+ * contendono gli atti, un doppio ciclo sposta la griglia e un reverse trigger
+ * che cade in espirazione non si vede, e l'indice conta solo quello che si vede
+ * (`asincronieNelTempo`). Con queste quote, dentro un grappolo, l'indice
+ * disegnato è 25–28% in tutte le modalità, e i tipi stanno nelle proporzioni di
+ * RAMIC-I (in VCV 55/38/7 contro 54/33/9). Il paziente delle controllate è
+ * quello sedato senza un drive suo, dove il reverse triggering è di casa: gli
+ * sforzi li mette il motore. A grappoli dal vero. Null dove RAMIC-I non dice
+ * abbastanza (CPAP: quasi nessuna asincronia; NEURO, PAV, anestesia: non ci sono).
+ */
+export function presetRamic(modalita: string): { asincronia: ImpostazioniAsincronia; drive: Drive } | null {
+  const grappoli = { intervalloSec: GRAPPOLI_DAL_VERO }
+  const sedato: Drive = { frequenza: 0, intensita: 0.45 }
+  if (modalita === 'VC' || modalita === 'PRVC')
+    return {
+      // tipi in VCV: RT 30% + RTBS 24%, IE 33%, DT 9%
+      asincronia: { tipo: 'reverse-trigger', quota: 0.19, insieme: [{ tipo: 'sforzo-inefficace', quota: 0.09 }, { tipo: 'doppio-ciclo', quota: 0.02 }], grappoli },
+      drive: sedato,
+    }
+  if (modalita === 'SIMV')
+    return {
+      // come in VCV, senza il doppio ciclo che in SIMV il motore non fa (`asincroniaPossibile`)
+      asincronia: { tipo: 'reverse-trigger', quota: 0.165, insieme: [{ tipo: 'sforzo-inefficace', quota: 0.095 }], grappoli },
+      drive: sedato,
+    }
+  if (modalita === 'PC')
+    return {
+      // tipi in PCV: IE 50%, RT 9% + RTBS 20%, DT 17%
+      asincronia: { tipo: 'sforzo-inefficace', quota: 0.165, insieme: [{ tipo: 'reverse-trigger', quota: 0.075 }, { tipo: 'doppio-ciclo', quota: 0.06 }], grappoli },
+      drive: sedato,
+    }
+  if (modalita === 'PS')
+    return {
+      // tipi in PSV: SC 41%, IE 32%, DT 25% — il doppio trigger in PS il motore non lo fa: le stesse proporzioni sul resto
+      asincronia: { tipo: 'ciclaggio-precoce', quota: 0.21, insieme: [{ tipo: 'sforzo-inefficace', quota: 0.14 }], grappoli },
+      drive: { frequenza: 20, intensita: 0.5 },
+    }
+  return null
+}
+
+/**
+ * ## Il conto delle asincronie, minuto per minuto
+ *
+ * Il motore sa quali atti sono asincroni (`asincronieNelTempo`): qui si
+ * contano per minuto, gli ultimi dieci, perché il docente veda l'indice e il
+ * suo andamento. Conta il carico, non l'atto: un'asincronia sola non dice
+ * niente, sopra il 10% per minuti di fila sì (Blanch, *Int Care Med* 2015; la
+ * rassegna di Castells-Tortosa et al., *Med Clin* 2026, sugli allarmi che
+ * guardano il carico e la persistenza invece del singolo atto).
+ */
+export interface MinutoAsincronie {
+  /** Il minuto, dall'accensione. */
+  m: number
+  atti: number
+  eventi: Partial<Record<TipoAsincronia, number>>
+}
+
+/** Quanti minuti si tengono. */
+export const MINUTI_TENUTI = 10
+
+/** Aggiunge al conto gli atti e le asincronie di un tratto che finisce a `tSec`. */
+export function contaMinuto(minuti: MinutoAsincronie[] | undefined, tSec: number, atti: number, tipi: TipoAsincronia[]): MinutoAsincronie[] {
+  const m = Math.floor(tSec / 60)
+  const fuori = (minuti ?? []).filter((x) => x.m > m - MINUTI_TENUTI && x.m <= m)
+  let ora = fuori.find((x) => x.m === m)
+  if (!ora) {
+    ora = { m, atti: 0, eventi: {} }
+    fuori.push(ora)
+  } else {
+    ora = { ...ora, eventi: { ...ora.eventi } }
+    fuori[fuori.findIndex((x) => x.m === m)] = ora
+  }
+  ora.atti += atti
+  for (const t of tipi) ora.eventi[t] = (ora.eventi[t] ?? 0) + 1
+  return fuori.sort((x, y) => x.m - y.m)
+}
+
+/** L'indice degli ultimi `quanti` minuti interi prima di `tSec`, e per tipo; null senza atti. `atti` è il denominatore. */
+export function indiceUltimi(
+  minuti: MinutoAsincronie[] | undefined,
+  tSec: number,
+  quanti: number,
+): { indice: number; perTipo: Partial<Record<TipoAsincronia, number>>; atti: number } | null {
+  const m = Math.floor(tSec / 60)
+  const dentro = (minuti ?? []).filter((x) => x.m >= m - quanti && x.m < m)
+  // gli sforzi inefficaci stanno anche al denominatore: sono cicli del paziente che la macchina non ha visto (Thille,
+  // *Int Care Med* 2006: eventi su atti erogati più sforzi inefficaci)
+  const atti = dentro.reduce((a, x) => a + x.atti + (x.eventi['sforzo-inefficace'] ?? 0), 0)
+  if (atti <= 0) return null
+  const perTipo: Partial<Record<TipoAsincronia, number>> = {}
+  let eventi = 0
+  for (const x of dentro)
+    for (const [k, v] of Object.entries(x.eventi) as [TipoAsincronia, number][]) {
+      perTipo[k] = (perTipo[k] ?? 0) + v
+      eventi += v
+    }
+  for (const k of Object.keys(perTipo) as TipoAsincronia[]) perTipo[k] = perTipo[k]! / atti
+  return { indice: eventi / atti, perTipo, atti }
+}
+
+/** Il carico è sostenuto: gli ultimi `minuti` minuti interi tutti sopra la soglia, con atti a sufficienza. */
+export function caricoSostenuto(minuti: MinutoAsincronie[] | undefined, tSec: number, quanti = 3): boolean {
+  const m = Math.floor(tSec / 60)
+  for (let k = 1; k <= quanti; k++) {
+    const x = (minuti ?? []).find((y) => y.m === m - k)
+    if (!x || x.atti < 4) return false
+    const ev = Object.values(x.eventi).reduce((a, v) => a + (v ?? 0), 0)
+    if (ev / (x.atti + (x.eventi['sforzo-inefficace'] ?? 0)) <= SOGLIA_INDICE) return false
+  }
+  return true
+}
+
+/**
+ * Se un'asincronia **si vede** in questa modalità. Il motore la mette dove può,
+ * ma non tutte hanno senso dappertutto: il doppio ciclo nasce da un Ti della
+ * macchina più corto dello sforzo, e nelle modalità che seguono il paziente
+ * (PS, CPAP, PAV, NEURO) non c'è; il reverse triggering lo innesca
+ * un'insufflazione della macchina, solo nelle controllate; la fame di flusso è
+ * del flusso fisso del volume; in CPAP non c'è un trigger da mancare né un atto
+ * da far partire. La regia propone solo quelle che si vedono, e l'indice conta
+ * solo quelle disegnate (`asincronieNelTempo`).
+ */
+export function asincroniaPossibile(tipo: TipoAsincronia, modalita: string): boolean {
+  if (modalita === 'CPAP') return false
+  switch (tipo) {
+    case 'doppio-ciclo':
+      return modalita === 'VC' || modalita === 'PC' || modalita === 'PRVC'
+    case 'reverse-trigger':
+      return modalita === 'VC' || modalita === 'PC' || modalita === 'PRVC' || modalita === 'SIMV'
+    case 'fame-di-flusso':
+      return modalita === 'VC' || modalita === 'SIMV'
+    default:
+      return true
+  }
 }
 
 /** Da «sei eventi al minuto» alla quota, che è quello che il motore usa. */

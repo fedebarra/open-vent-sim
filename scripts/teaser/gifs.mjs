@@ -18,6 +18,8 @@ const GIFS = {
   'g7-niv-mask-off': ['niv-maskoff', 0, 4.5],
   'g8-highflow': ['hf-blocked', 0, 4],
   'g9-tour': ['tour', 0, 5.5],
+  'g10-teaching': ['teaching-explain', 0, 6.5],
+  'g11-ramic': ['ramic-console', 0, 4.5],
 };
 for (const [name, [scene, from, secs]] of Object.entries(GIFS)) {
   const out = path.join(OUT, `${name}${SFX}.gif`);

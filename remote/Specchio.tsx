@@ -18,12 +18,13 @@ export interface SpecchioProps {
   /** Owner clock minus this screen's clock, ms: both screens draw the same instant. */
   offsetMs: number;
   didattica: boolean;
+  asincronieDidattiche?: boolean;
   s: RemoteStrings;
   onAzione: (a: AzioneVentilatore) => void;
   onStacca: () => void;
 }
 
-export const Specchio: React.FC<SpecchioProps> = ({ ist, offsetMs, didattica, s, onAzione, onStacca }) => {
+export const Specchio: React.FC<SpecchioProps> = ({ ist, offsetMs, didattica, asincronieDidattiche = false, s, onAzione, onStacca }) => {
   const istRef = useRef(ist); istRef.current = ist;
   const offRef = useRef(offsetMs); offRef.current = offsetMs;
   const clock = useCallback(() => Math.max(0, (Date.now() + offRef.current - istRef.current.accesoDa) / 1000), []);
@@ -57,6 +58,7 @@ export const Specchio: React.FC<SpecchioProps> = ({ ist, offsetMs, didattica, s,
         onAzione={onAzione}
         onEsci={() => setChiedi(true)}
         pressioniDidattiche={didattica}
+        asincronieDidattiche={asincronieDidattiche}
       />
       {chiedi && (
         <Avviso>

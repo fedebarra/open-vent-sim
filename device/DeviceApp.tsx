@@ -123,6 +123,10 @@ export const DeviceApp: React.FC<DeviceAppProps> = ({
   const [didattica, setDidattica] = useState(false)
   const didatticaRef = useRef(didattica)
   didatticaRef.current = didattica
+  // OVS 3.11: asynchronies highlighted on the traces — only the director turns it on
+  const [asincronieDidattiche, setAsincronieDidattiche] = useState(false)
+  const asincronieDidatticheRef = useRef(asincronieDidattiche)
+  asincronieDidatticheRef.current = asincronieDidattiche
 
   const [screen, setScreen] = useState<DeviceScreen>(iniziale ? 'running' : 'startup')
   const [icuChoice, setIcuChoice] = useState(false)
@@ -200,15 +204,19 @@ export const DeviceApp: React.FC<DeviceAppProps> = ({
 
   // Snapshot out, ≥ 2 per second.
   useEffect(() => {
-    const id = window.setInterval(() => cbRef.current.onSnapshot?.(ventRef.current, { screen, ventilatore: ventRef.current, language: lang, didattica: didatticaRef.current }), 500)
-    cbRef.current.onSnapshot?.(ventRef.current, { screen, ventilatore: ventRef.current, language: lang, didattica: didatticaRef.current })
+    const id = window.setInterval(() => cbRef.current.onSnapshot?.(ventRef.current, { screen, ventilatore: ventRef.current, language: lang, didattica: didatticaRef.current, asincronieDidattiche: asincronieDidatticheRef.current }), 500)
+    cbRef.current.onSnapshot?.(ventRef.current, { screen, ventilatore: ventRef.current, language: lang, didattica: didatticaRef.current, asincronieDidattiche: asincronieDidatticheRef.current })
     return () => window.clearInterval(id)
   }, [screen, lang])
 
   // ------------------------------------------------------------ remote --
   const applicaRemoto = useCallback((cmd: DeviceRemoteCommand, source?: 'director' | 'mirror') => {
     if (cmd.type === 'azione') { esegui(cmd.azione, source === 'mirror' ? 'learner' : 'director'); return }
-    if (cmd.type === 'opzioni') { if (cmd.pressioniDidattiche !== undefined) setDidattica(cmd.pressioniDidattiche); return }
+    if (cmd.type === 'opzioni') {
+      if (cmd.pressioniDidattiche !== undefined) setDidattica(cmd.pressioniDidattiche)
+      if (cmd.asincronieDidattiche !== undefined) setAsincronieDidattiche(cmd.asincronieDidattiche)
+      return
+    }
     const prima = ventRef.current
     if (!prima) return
     let ist: VentIstantanea = prima
@@ -322,6 +330,7 @@ export const DeviceApp: React.FC<DeviceAppProps> = ({
           onAzione={(a) => esegui(a, 'learner')}
           onEsci={esci}
           pressioniDidattiche={didattica}
+          asincronieDidattiche={asincronieDidattiche}
         />
       </div>
     )

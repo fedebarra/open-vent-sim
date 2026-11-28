@@ -39,7 +39,7 @@ import type { AzioneVentilatore } from './azioni'
 import { regolaPrvc, PRVC_PROVA } from './prvc'
 import { catetereA } from './catetere'
 import { RAPPORTI } from './pannello'
-import { attiRecenti, motoreCopre, BLOCCO_SEC, CALDO_SEC } from './motore'
+import { asincronieNelTempo, attiRecenti, improntaMotore, motoreCopre, prossimoInizioDisegnato, BLOCCO_SEC, CALDO_SEC } from './motore'
 import { forzaColpo, RITARDO_TOSSE_SEC, scoppiTosse } from './tosse'
 import {
   avanzaIsteresi,
@@ -54,7 +54,7 @@ import {
   type StatoScambio,
 } from './scambio'
 import type { Circuito } from '../../paziente/presidiFigura'
-import { DRIVE_ASSENTE, driveEfficace, type Drive, type ImpostazioniAsincronia } from './asincronie'
+import { DRIVE_ASSENTE, contaMinuto, driveEfficace, type Drive, type ImpostazioniAsincronia, type MinutoAsincronie } from './asincronie'
 import type { TranslationKey } from '../../../i18n/it'
 import {
   FISIOLOGIA_NORMALE,
@@ -66,6 +66,7 @@ import {
   avanza,
   esitoManovra,
   misura,
+  polmoneOra,
   type Fisiologia,
   type Manovra,
   type Paziente,
@@ -219,6 +220,22 @@ export interface VentIstantanea {
    */
   origineMacchina?: number
   /**
+   * Da quando vale lo stato del motore: l'ultima volta che è cambiato qualcosa
+   * di quello che il motore integra (`improntaMotore`). I blocchi del motore da
+   * qui si fanno in catena, senza salti sul confine; viaggia nell'istantanea
+   * perché tutti gli schermi facciano la stessa catena. La mette `batti()`.
+   */
+  motoreDal?: number
+  /** L'impronta del motore per cui vale `motoreDal`. */
+  motoreImpronta?: string
+  /**
+   * Gli atti e le asincronie della regia contati per minuto, gli ultimi dieci
+   * (`contaMinuto`): l'indice di asincronia per il docente, contato e non stimato.
+   */
+  asincronieMinuti?: MinutoAsincronie[]
+  /** Fin dove `asincronieMinuti` ha già contato, secondi: ogni tratto si conta una volta sola. */
+  asincronieContateFino?: number
+  /**
    * La frequenza per cui lo sfasamento qui sopra è stato calcolato.
    *
    * Serve solo a `batti()` per accorgersi che la frequenza è cambiata: senza,
@@ -325,6 +342,7 @@ export function statoDa(istantanea: VentIstantanea): StatoVentilatore {
     seme: istantanea.seme,
     sfasamentoSpontaneo: istantanea.sfasamentoSpontaneo ?? 0,
     origineMacchina: istantanea.origineMacchina ?? 0,
+    motoreDal: istantanea.motoreDal,
     manovraDa: istantanea.manovraDa ?? null,
     tossi: istantanea.tossi ?? [],
     pressioneMassima: istantanea.limiti?.pPeak?.alto ?? null,
@@ -475,6 +493,7 @@ export function batti(istantanea: VentIstantanea, tSec: number, dtSec: number): 
   // quello nuovo. `origine = t − fase · periodoNuovo`.
   istantanea = riallineaFase(istantanea, tSec)
   istantanea = regolaPrvc(istantanea, dtSec)
+  istantanea = conMotoreDal(istantanea, tSec)
   const stato = statoDa(istantanea)
   let misure = misura(stato, tSec, dtSec, istantanea.misure)
   const consumati = avanza(stato, dtSec, tSec)
@@ -597,7 +616,37 @@ export function batti(istantanea: VentIstantanea, tSec: number, dtSec: number): 
   )
   const apneaDa = attesaRespiro(prossima, tSec)
   const apneaSec = apneaDa ? Math.max(0, tSec - apneaDa.sec) : null
-  return { ...prossima, limiti, apneaDa, allarmi: valuta(statoDa(prossima), misure, limiti, apneaSec) }
+  return conMotoreDal({ ...prossima, limiti, apneaDa, allarmi: valuta(statoDa(prossima), misure, limiti, apneaSec), ...contaAsincronie(prossima, tSec) }, tSec)
+}
+
+/**
+ * Il conto per minuto delle asincronie dall'ultima volta a adesso (`contaMinuto`). Si conta da dove si era
+ * arrivati, non da `tSec − dt`: un comando della regia batte un decimo di secondo, il battito dopo i suoi due
+ * secondi, e i due tratti si sovrapporrebbero.
+ */
+function contaAsincronie(istantanea: VentIstantanea, tSec: number): Pick<VentIstantanea, 'asincronieMinuti' | 'asincronieContateFino'> {
+  const stato = polmoneOra(statoDa(istantanea))
+  const fino = istantanea.asincronieContateFino
+  // il tempo torna indietro (una sessione nuova): si riparte da zero
+  const minuti = fino !== undefined && fino > tSec ? undefined : istantanea.asincronieMinuti
+  const da = fino !== undefined && fino <= tSec ? Math.max(fino, tSec - 60) : tSec - 2
+  if (!stato.ventilando || !motoreCopre(stato) || !(tSec > da)) return { asincronieMinuti: minuti, asincronieContateFino: tSec }
+  // gli atti finiti in questo tratto (`attiRecenti` guarda l'inizio: la finestra è più lunga, si filtra la fine)
+  const atti = attiRecenti(tSec, stato, 20 + (tSec - da)).filter((a) => a.fine > da && a.fine <= tSec).length
+  const tipi = asincronieNelTempo(da, tSec, stato).map((e) => e.tipo)
+  return { asincronieMinuti: contaMinuto(minuti, tSec, atti, tipi), asincronieContateFino: tSec }
+}
+
+/**
+ * Se è cambiato qualcosa di quello che il motore integra, lo stato del motore
+ * comincia adesso (`motoreDal`): da qui la sua catena di blocchi.
+ */
+function conMotoreDal(istantanea: VentIstantanea, tSec: number): VentIstantanea {
+  // il polmone com'è alla PEEP, quello che le curve fanno integrare al motore (`puntoOnda`): con lo stato grezzo
+  // l'ancora restava ferma mentre il polmone disegnato cambiava, e la catena si rifaceva da lontano
+  const impronta = improntaMotore(polmoneOra(statoDa(istantanea)))
+  if (impronta === istantanea.motoreImpronta && istantanea.motoreDal !== undefined) return istantanea
+  return { ...istantanea, motoreImpronta: impronta, motoreDal: tSec }
 }
 
 /**
@@ -755,10 +804,16 @@ function dallAttoDopo(prima: VentIstantanea, dopo: VentIstantanea, tSec: number)
   if (dopo === prima || !prima.ventilando) return dopo
   const pendente = prima.origineMacchina ?? 0
   if (pendente > tSec) return { ...dopo, origineMacchina: pendente }
-  const vecchio = statoDa(prima)
+  // il polmone com'è alla PEEP, quello che le curve disegnano (`puntoOnda`): con lo stato grezzo il motore farebbe
+  // un'altra curva, e l'atto dopo cadrebbe dove sullo schermo non comincia niente
+  const vecchio = polmoneOra(statoDa(prima))
   if (!motoreCopre(vecchio)) return dopo
-  const prossimo = attiRecenti(tSec + 15, vecchio, 15).find((a) => a.inizio > tSec)
-  return { ...dopo, origineMacchina: prossimo ? prossimo.inizio : tSec }
+  // In CPAP la macchina non dà atti: non c'è un atto dopo da aspettare, e l'atto del paziente può arrivare fra molti
+  // secondi. La regolazione vale subito, come sulle macchine vere
+  if (vecchio.modalita === 'CPAP') return { ...dopo, origineMacchina: tSec }
+  // l'atto dopo com'è disegnato, non come l'elenca il motore (`prossimoInizioDisegnato`)
+  const prossimo = prossimoInizioDisegnato(tSec, vecchio, 15)
+  return { ...dopo, origineMacchina: prossimo ?? tSec }
 }
 
 export function applica(

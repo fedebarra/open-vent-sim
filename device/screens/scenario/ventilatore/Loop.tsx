@@ -11,8 +11,9 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { StatoVentilatore } from './fisica'
-import { tempiRespiro } from './fisica'
+import { polmoneOra, tempiRespiro } from './fisica'
 import { puntoOnda } from './onde'
+import { inizioAttoDisegnato, motoreCopre } from './motore'
 import type { Translate } from '../../../i18n'
 
 type Punto = { paw: number; flusso: number; volume: number }
@@ -20,21 +21,69 @@ type Punto = { paw: number; flusso: number; volume: number }
 const COLORE_PV = '#ffb300'
 const COLORE_FV = '#4caf50'
 
-function campiona(stato: StatoVentilatore, tFine: number, durata: number, passi = 160): Punto[] {
+function campiona(stato: (t: number) => StatoVentilatore, tFine: number, durata: number, passi = 160): Punto[] {
   const out: Punto[] = []
   for (let i = 0; i <= passi; i++) {
     const t = tFine - durata + (durata * i) / passi
     if (t < 0) continue
-    out.push(puntoOnda(t, stato))
+    out.push(puntoOnda(t, stato(t)))
   }
   return out
 }
 
-export function Loop({ stato, clock, t }: { stato: StatoVentilatore; clock: () => number; t: Translate }) {
+/** Sotto questa durata non è un atto: è lo scarto di pochi passi fra due griglie, e il loop sarebbe un punto. */
+const ATTO_MINIMO = 0.05
+
+/**
+ * L'inizio dell'atto in corso all'istante `t`, con lo stato di quell'istante, com'è disegnato sullo schermo.
+ *
+ * Dove c'è il motore è l'inizio vero di un atto erogato: quelli dati dal paziente (PS, CPAP, NEURO, gli atti
+ * innescati) non stanno su nessuna griglia. Il motore lavora a blocchi di `BLOCCO_SEC`, e un istante lo disegna il
+ * blocco in cui cade; un blocco elenca gli atti che vi finiscono, e un atto comincia un passo dopo la fine del
+ * precedente. Dunque un inizio è vero se lo dice il blocco che lo disegna: l'inizio di un atto che comincia e
+ * finisce nello stesso blocco, o la fine di uno più un passo, se cade ancora lì. Un atto che finisce nel blocco dopo
+ * no: quel blocco l'ha rifatto per conto suo, e con la maschera staccata non sempre combacia; se non combacia, sullo
+ * schermo l'atto comincia dove comincia il blocco. Si va indietro un blocco alla volta finché un inizio c'è, così
+ * anche gli atti lenti.
+ *
+ * Lo stato vale dalla sua `origineMacchina`: un atto suo che comincerebbe prima non c'è stato. Dove il motore non
+ * c'è, la griglia della macchina da `origineMacchina`.
+ */
+export function inizioAtto(al: (t: number) => StatoVentilatore, t: number): number {
+  const s = al(t)
+  const o = s.origineMacchina ?? 0
+  // il polmone com'è a questa PEEP, come lo disegna `puntoOnda`: con lo stato grezzo il motore farebbe un'altra curva
+  const m = polmoneOra(s)
+  if (motoreCopre(m)) {
+    const inizio = inizioAttoDisegnato(t, m)
+    if (inizio !== null) return o <= t ? Math.max(inizio, o) : inizio
+  }
+  const Ttot = Math.max(0.5, tempiRespiro(s).Ttot)
+  return o + Math.floor((t - o) / Ttot) * Ttot
+}
+
+/** Gli inizi dell'atto in corso e degli `n` prima, dal più recente: ognuno con lo stato di quando è stato dato. */
+export function iniziAtti(al: (t: number) => StatoVentilatore, ora: number, n: number): number[] {
+  const out = [inizioAtto(al, ora)]
+  for (let k = 0; k < n; k++) {
+    let prima = inizioAtto(al, out[k] - 1e-6)
+    for (let i = 0; i < 4 && out[k] - prima < ATTO_MINIMO; i++) prima = inizioAtto(al, prima - 1e-6)
+    out.push(prima)
+  }
+  return out
+}
+
+/**
+ * `statoAl` dice lo stato di un istante, anche passato: dopo una regolazione, fino all'atto dopo, quello di prima
+ * (`seguiRegolazione`), e prima ancora quello della storia (`ricordaStato`, in `onde.ts`). Senza, lo stato di adesso.
+ */
+export function Loop({ stato, statoAl, clock, t }: { stato: StatoVentilatore; statoAl?: (t: number) => StatoVentilatore; clock: () => number; t: Translate }) {
   const pvRef = useRef<HTMLCanvasElement>(null)
   const fvRef = useRef<HTMLCanvasElement>(null)
   const statoRef = useRef(stato)
   statoRef.current = stato
+  const statoAlRef = useRef(statoAl)
+  statoAlRef.current = statoAl
   const [riferimento, setRiferimento] = useState<Punto[] | null>(null)
   const riferimentoRef = useRef(riferimento)
   riferimentoRef.current = riferimento
@@ -44,14 +93,14 @@ export function Loop({ stato, clock, t }: { stato: StatoVentilatore; clock: () =
     let raf = 0
     const disegna = () => {
       raf = requestAnimationFrame(disegna)
-      const s = statoRef.current
       const ora = clock()
-      const Ttot = Math.max(0.5, tempiRespiro(s).Ttot)
-      // L'atto che si sta chiudendo adesso, e i due prima.
-      const inizio = Math.floor(ora / Ttot) * Ttot
-      const atti = [0, 1, 2].map((k) => campiona(s, inizio - k * Ttot, Ttot))
+      const al = statoAlRef.current ?? (() => statoRef.current)
+      // L'ultimo atto chiuso e i due prima, ognuno con lo stato di quando è stato dato (la storia in `onde.ts`)
+      const inizi = iniziAtti(al, ora, 3)
+      const inizio = inizi[0]
+      const atti = [0, 1, 2].map((k) => campiona(al, inizi[k], inizi[k] - inizi[k + 1]))
       ultimoRef.current = atti[0]
-      const corrente = campiona(s, ora, Math.max(0.05, ora - inizio), 80)
+      const corrente = campiona(al, ora, Math.max(0.05, ora - inizio), 80)
       const tutti = [...atti.flat(), ...corrente, ...(riferimentoRef.current ?? [])]
       const vMax = Math.max(100, ...tutti.map((p) => p.volume)) * 1.1
       const pMax = Math.max(10, ...tutti.map((p) => p.paw)) * 1.1

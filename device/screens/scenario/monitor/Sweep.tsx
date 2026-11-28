@@ -45,6 +45,12 @@ export interface SweepChannel {
    * curva non cambia forma, cambia solo colore.
    */
   evidenzia?: (t: number) => boolean
+  /**
+   * Un colore per l'istante, o null (facoltativo): passa davanti a `evidenzia`.
+   * Serve a segnare tratti di tipo diverso con colori diversi — le asincronie
+   * della modalità didattica (OVS 3.11).
+   */
+  colora?: (t: number) => string | null
   /** Il colore dell'evidenza. Bianco se non si dice altro. */
   coloreEvidenza?: string
   /** L'etichetta in alto a sinistra della corsia. */
@@ -173,10 +179,17 @@ export function Sweep({
   clock,
   labelSide = 'sinistra',
   seconds: secondiComuni = SWEEP_SECONDS,
+  onOrigine,
 }: {
   /** OVS: no @types/react in this project, so `key` must be declared. */
   key?: string | number
   channels: SweepChannel[]
+  /**
+   * OVS 3.11: chiamata una volta con l'origine di questo schermo (vedi sotto):
+   * chi disegna sopra la spazzata — il cursore, le zone della didattica — mette
+   * il tempo `t` a `((t − origine) mod secondi) / secondi`, come il pennello.
+   */
+  onOrigine?: (origine: number) => void
   /**
    * Quanti secondi di curva stanno da un bordo all'altro.
    *
@@ -220,6 +233,8 @@ export function Sweep({
    * funzione del tempo condiviso, identica su tutti gli schermi.
    */
   const origine = useRef<number | null>(null)
+  const onOrigineRef = useRef(onOrigine)
+  onOrigineRef.current = onOrigine
 
   /** La scala di ogni corsia per la spazzata in corso (`scalaAlGiro`). */
   const tenute = useRef(new Map<string, [number, number]>())
@@ -385,8 +400,9 @@ export function Sweep({
       // disegnato resterebbe un buco fra i due colori, che a schermo si legge
       // come una curva interrotta.
       const evidenzia = channel.evidenzia
+      const colora = channel.colora
       const acceso = channel.coloreEvidenza ?? '#ffffff'
-      let inEvidenza = false
+      let inEvidenza: string | null = null
       let previous = -1
       // ## La curva riempita
       //
@@ -461,11 +477,11 @@ export function Sweep({
             if (valore > v[1]) v[1] = valore
           }
         }
-        const vuole = evidenzia ? evidenzia(istante) : false
+        const vuole = (colora ? colora(istante) : null) ?? (evidenzia && evidenzia(istante) ? acceso : null)
         if (vuole !== inEvidenza) {
           ctx.stroke()
           inEvidenza = vuole
-          ctx.strokeStyle = vuole ? acceso : channel.color
+          ctx.strokeStyle = vuole ?? channel.color
           ctx.beginPath()
           ctx.moveTo(px, py)
           previous = px
@@ -514,7 +530,23 @@ export function Sweep({
      * dove non toglie niente a nessuno. Qui solo allargare: la scala nuova è
      * quella del giro, ma non più stretta di quella che c'era su nessun lato.
      */
-    const allarga = (channel: SweepChannel): boolean => {
+    /**
+     * Dopo un cambio di scala la tela della corsia è pulita: si ridisegna **tutta la finestra** con la scala nuova,
+     * dal pennello indietro di un giro (mai prima dell'origine). Le curve sono funzioni del tempo, quindi è la stessa
+     * traccia. Senza, la parte della spazzata prima restava vuota fino al giro dopo — sul volume, che cambia scala
+     * quando gli atti si impilano, la curva si interrompeva a metà schermo. Il ridisegno non conta per la scala del
+     * giro (`visti` resta com'era).
+     */
+    const ridisegna = (channel: SweepChannel, now: number) => {
+      const sec = channel.seconds ?? secondiComuni
+      const da = Math.max(origine.current ?? now, now - sec * (1 - GAP))
+      const visto = visti.current.get(channel.key)
+      paint(channel, da, now, da)
+      if (visto) visti.current.set(channel.key, visto)
+      else visti.current.delete(channel.key)
+    }
+
+    const allarga = (channel: SweepChannel, now: number): boolean => {
       const prima = scalaDi(channel)
       const voluta = channel.scalaAlGiro!(visti.current.get(channel.key) ?? null, prima)
       const nuova: [number, number] = [Math.min(prima[0], voluta[0]), Math.max(prima[1], voluta[1])]
@@ -522,6 +554,7 @@ export function Sweep({
       tenute.current.set(channel.key, nuova)
       const tela = canvases.current.get(channel.key)
       tela?.getContext('2d')?.clearRect(0, 0, tela.width, tela.height)
+      ridisegna(channel, now)
       return true
     }
 
@@ -529,7 +562,10 @@ export function Sweep({
       const now = clock()
       // La prima passata di sempre fissa l'origine: da qui in poi il bordo
       // sinistro è «quando questo schermo ha cominciato a guardare».
-      if (origine.current === null) origine.current = now
+      if (origine.current === null) {
+        origine.current = now
+        onOrigineRef.current?.(now)
+      }
       let cambiata = false
       for (const channel of latest.current) {
         const last = drawn.current.get(channel.key)
@@ -566,11 +602,11 @@ export function Sweep({
             tenute.current.set(channel.key, nuova)
             const tela = canvases.current.get(channel.key)
             tela?.getContext('2d')?.clearRect(0, 0, tela.width, tela.height)
+            ridisegna(channel, now)
             cambiata = true
-          }
-          if (paint(channel, tGiro, now, tGiro)) cambiata = allarga(channel) || cambiata
+          } else if (paint(channel, tGiro, now, tGiro)) cambiata = allarga(channel, now) || cambiata
         } else if (paint(channel, from, now, last ?? from) && channel.scalaAlGiro) {
-          cambiata = allarga(channel) || cambiata
+          cambiata = allarga(channel, now) || cambiata
         }
         drawn.current.set(channel.key, now)
       }

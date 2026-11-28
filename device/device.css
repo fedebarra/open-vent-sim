@@ -1099,6 +1099,91 @@
   background: var(--simvent-accento-fioco);
   color: var(--simvent-accento);
 }
+/* OVS 3.11: la modalità didattica delle asincronie (didattica.ts) */
+.simvent__zona-asinc {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid rgba(240, 171, 252, 0.7);
+  border-right: 1px solid rgba(240, 171, 252, 0.7);
+  background: rgba(240, 171, 252, 0.12);
+  cursor: pointer;
+  z-index: 2;
+  overflow: hidden;
+  text-align: left;
+}
+.simvent__zona-asinc span {
+  display: inline-block;
+  margin: 2px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(240, 171, 252, 0.85);
+  color: #1e1b2e;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.simvent__zona-asinc--scelta {
+  background: rgba(240, 171, 252, 0.28);
+}
+.simvent__spiegazione {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  max-width: min(26rem, 80%);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  z-index: 3;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #f0abfc;
+  border-radius: 8px;
+  background: rgba(17, 12, 28, 0.95);
+  color: #f5f3ff;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+.simvent__spiegazione header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.3rem;
+  color: #f0abfc;
+}
+.simvent__spiegazione header button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+.simvent__spiegazione h4 {
+  margin: 0.4rem 0 0.1rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #c4b5fd;
+}
+.simvent__spiegazione p {
+  margin: 0;
+}
+.simvent__badge-didattica {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(240, 171, 252, 0.18);
+  border: 1px solid rgba(240, 171, 252, 0.6);
+  color: #f0abfc;
+  font-size: 0.7rem;
+  pointer-events: none;
+  white-space: nowrap;
+}
 .simvent__cursore {
   position: absolute;
   top: 0;

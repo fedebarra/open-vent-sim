@@ -93,9 +93,11 @@ import {
   type Agente,
   type Consumabile,
 } from './gas'
-import { creaOnde, nelTrigger, puntoOnda, seguiRegolazione, statoAllIstante, type Transizione } from './onde'
+import { creaOnde, nelTrigger, puntoOnda, SEGUITO_VUOTO, seguiStato, statoAllIstante, type Seguito } from './onde'
 // OVS 3.1: loop e pressioni alveolare/muscolare
 import { Loop } from './Loop'
+import { asincroniaAl, COLORE_ASINCRONIA, zoneNelTempo } from './didattica'
+import type { TipoAsincronia } from './asincronie'
 import { Eit } from './VistaEit'
 import { PosizionamentoCatetere } from './VistaCatetere'
 import { attivitaDiaframma, pressioneAlveolare, pressioneEsofagea, pressioneMuscolare, pressioneTranspolmonare } from './pressioni'
@@ -227,6 +229,17 @@ export interface VentilatoreProps {
    * macchina vera non ci sono — e il tasto compare solo se chi conduce le abilita.
    */
   pressioniDidattiche?: boolean
+  /**
+   * OVS 3.11: la modalità didattica delle asincronie (`didattica.ts`): gli atti
+   * asincroni colorati sulle curve, e a curve congelate un tratto da toccare
+   * che li spiega. Spenta di serie; la accende solo la regia.
+   */
+  asincronieDidattiche?: boolean
+}
+
+/** Dove sta l'istante `t` sulla spazzata: ((t − origine) mod finestra) / finestra, come il pennello di `Sweep`. */
+function frazioneSweep(t: number, origine: number, finestra: number): number {
+  return ((((t - origine) % finestra) + finestra) % finestra) / finestra
 }
 
 export function Ventilatore({
@@ -251,6 +264,7 @@ export function Ventilatore({
   onEsci,
   riserva = '',
   pressioniDidattiche = false,
+  asincronieDidattiche = false,
 }: VentilatoreProps) {
   const t = useT()
   const [cassetto, setCassetto] = useState<Cassetto | null>(null)
@@ -352,7 +366,7 @@ export function Ventilatore({
     const rect = e.currentTarget.getBoundingClientRect()
     const f = (e.clientX - rect.left - CORNICE_CORSIA - COLONNA_SCALA) / (rect.width - CORNICE_CORSIA * 2 - COLONNA_SCALA)
     if (f < 0 || f > 1) return
-    setCursore(tempoDalTocco(f, congelato, velocita))
+    setCursore(tempoDalTocco(f, congelato, velocita, origineSweep.current))
   }
 
   const ctx: ContestoVista = {
@@ -443,15 +457,13 @@ export function Ventilatore({
   // chiude sopra lo stato, e ricrearla ad ogni render azzererebbe la memoria di
   // un istante che le tiene allineate fra loro.
   // ## Fino all'atto dopo, le curve di prima (`seguiRegolazione` in `onde.ts`)
-  const ultimoStato = useRef<StatoVentilatore | null>(null)
-  const transizioneRef = useRef<Transizione | null>(null)
-  const transizione = useMemo(() => {
-    const prima = ultimoStato.current
-    ultimoStato.current = stato
-    return seguiRegolazione(prima, stato, transizioneRef.current, clockRef.current())
+  // e la storia per chi rilegge il passato (`ricordaStato`)
+  const seguitoRef = useRef<Seguito>(SEGUITO_VUOTO)
+  const { transizione, storia: storiaStati } = useMemo(() => {
+    seguitoRef.current = seguiStato(seguitoRef.current, stato, clockRef.current())
+    return seguitoRef.current
   }, [stato])
-  transizioneRef.current = transizione
-  const statoAl = useCallback((tt: number) => statoAllIstante(tt, stato, transizione), [transizione, stato])
+  const statoAl = useCallback((tt: number) => statoAllIstante(tt, stato, transizione, storiaStati), [transizione, stato, storiaStati])
   const ondeNuove = useMemo(() => creaOnde(stato), [stato])
   const ondeVecchie = useMemo(() => (transizione ? creaOnde(transizione.vecchio) : null), [transizione])
   const onde = useMemo(() => {
@@ -737,7 +749,27 @@ export function Ventilatore({
       ...(corsiaEAdi ? [corsiaEAdi] : []),
     ]
   }, [onde, pawAMano, flussoAMano, capno, inManuale, inAltoFlusso, misure, scale, alCursore, t, pressioniExtra, esofagea, stato, cursore, corsiaEAdi])
-  const corsieConScala = useMemo(() => corsie.map(conScala), [corsie])
+  // OVS 3.11: la modalità didattica colora gli atti asincroni su Paw, flusso e volume
+  const corsieConScala = useMemo(() => {
+    const colora = (tt: number) => (asincroniaAl(tt, statoAl) ? COLORE_ASINCRONIA : null)
+    return corsie
+      .map(conScala)
+      .map((c) => (asincronieDidattiche && (c.key === 'paw' || c.key === 'flusso' || c.key === 'volume') ? { ...c, colora } : c))
+  }, [corsie, asincronieDidattiche, statoAl])
+  // L'origine della spazzata di questo schermo (`Sweep`): il cursore e le zone mettono il tempo dove il pennello
+  const origineSweep = useRef<number | null>(null)
+  // a curve congelate, i tratti asincroni da toccare
+  const [spiegazione, setSpiegazione] = useState<TipoAsincronia | null>(null)
+  // a curve ferme le zone non cambiano: si calcolano al congelamento, non a ogni stato nuovo del battito
+  const statoAlRef = useRef(statoAl)
+  statoAlRef.current = statoAl
+  const zoneFerme = useMemo(
+    () => (asincronieDidattiche && congelato !== null ? zoneNelTempo(congelato - velocita, congelato, statoAlRef.current) : []),
+    [asincronieDidattiche, congelato, velocita],
+  )
+  useEffect(() => {
+    if (congelato === null) setSpiegazione(null)
+  }, [congelato])
   const eadiConScala = useMemo(() => (corsiaEAdi ? conScala(corsiaEAdi) : null), [corsiaEAdi])
 
   // NEURO: su che cosa sta andando la macchina adesso — il supporto su cui ha
@@ -970,9 +1002,9 @@ export function Ventilatore({
           {inAltoFlusso ? (
             <PannelloAltoFlusso stato={stato} misure={misure} t={t} />
           ) : vista === 'catetere' && conCatetere ? (
-            <PosizionamentoCatetere stato={stato} misure={misure} clock={clockQuadro} t={t} agisci={agisci} />
+            <PosizionamentoCatetere stato={stato} statoAl={statoAl} misure={misure} clock={clockQuadro} t={t} agisci={agisci} />
           ) : stato.ventilando && vista === 'loop' && !inManuale ? (
-            <Loop stato={stato} clock={clockQuadro} t={t} />
+            <Loop stato={stato} statoAl={statoAl} clock={clockQuadro} t={t} />
           ) : stato.ventilando && vista === 'eit' && stato.ambiente === 'invasiva' ? (
             <Eit stato={stato} clock={clockQuadro} t={t} />
           ) : stato.ventilando ? (
@@ -988,12 +1020,62 @@ export function Ventilatore({
                 channels={corsieConScala}
                 clock={clockQuadro}
                 seconds={velocita}
+                onOrigine={(o: number) => (origineSweep.current = o)}
               />
+              {zoneFerme.flatMap((z, i) => {
+                // la spazzata mette l'istante `t` a (t mod finestra) / finestra; una zona sul bordo si spezza in due
+                const pezzi: [number, number][] = []
+                // mai prima dell'origine di questo schermo: lì la tela è vuota
+                const o = origineSweep.current ?? 0
+                const a = Math.max(z.inizio, congelato! - velocita, 0, o)
+                const b = Math.min(z.fine, congelato!)
+                if (b <= a) return []
+                const fa = frazioneSweep(a, o, velocita)
+                const fb = frazioneSweep(b, o, velocita)
+                if (fb >= fa) pezzi.push([fa, fb])
+                else pezzi.push([fa, 1], [0, fb])
+                const largo = `(100% - ${CORNICE_CORSIA * 2 + COLONNA_SCALA}px)`
+                return pezzi.map(([x0, x1], k) => (
+                  <button
+                    key={`${i}-${k}`}
+                    type="button"
+                    className={`simvent__zona-asinc${spiegazione === z.tipo ? ' simvent__zona-asinc--scelta' : ''}`}
+                    data-testid="zona-asincronia"
+                    data-tipo={z.tipo}
+                    style={{ left: `calc(${x0.toFixed(4)} * ${largo} + ${CORNICE_CORSIA + COLONNA_SCALA}px)`, width: `calc(${(x1 - x0).toFixed(4)} * ${largo})` }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => setSpiegazione(z.tipo)}
+                    aria-label={t(`vent.asinc.${z.tipo}.nome` as TranslationKey)}
+                  >
+                    {k === 0 && <span>{t(`vent.asinc.${z.tipo}.nome` as TranslationKey)}</span>}
+                  </button>
+                ))
+              })}
+              {spiegazione && (
+                <div className="simvent__spiegazione" data-testid="spiegazione-asincronia" onPointerDown={(e) => e.stopPropagation()}>
+                  <header>
+                    <b>{t(`vent.asinc.${spiegazione}.nome` as TranslationKey)}</b>
+                    <button type="button" onClick={() => setSpiegazione(null)} aria-label={t('action.close')}>×</button>
+                  </header>
+                  {(['cosa', 'come', 'fare'] as const).map((k) => (
+                    <section key={k}>
+                      <h4>{t(`vent.asinc.${k}` as TranslationKey)}</h4>
+                      <p>{t(`vent.asinc.${spiegazione}.${k}` as TranslationKey)}</p>
+                    </section>
+                  ))}
+                </div>
+              )}
+              {asincronieDidattiche && (
+                <span className="simvent__badge-didattica" data-testid="badge-didattica">
+                  {t('vent.asinc.didattica')}
+                  {congelato !== null && zoneFerme.length > 0 ? ` · ${t('vent.asinc.tocca')}` : ''}
+                </span>
+              )}
               {congelato !== null && cursore !== null && (
                 <span
                   className="simvent__cursore"
                   style={{
-                    left: `calc(${((cursore % velocita) / velocita).toFixed(4)} * (100% - ${
+                    left: `calc(${frazioneSweep(cursore, origineSweep.current ?? 0, velocita).toFixed(4)} * (100% - ${
                       CORNICE_CORSIA * 2 + COLONNA_SCALA
                     }px) + ${CORNICE_CORSIA + COLONNA_SCALA}px)`,
                   }}

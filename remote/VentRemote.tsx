@@ -16,7 +16,7 @@ type Modo =
   | { k: 'decide' }
   | { k: 'own'; iniziale: VentIstantanea | null; n: number }
   | { k: 'choose'; list: RunningVent[] }
-  | { k: 'mirror'; id: string; name: string; ist: VentIstantanea | null; on: boolean; offsetMs: number; didattica: boolean; gone: boolean };
+  | { k: 'mirror'; id: string; name: string; ist: VentIstantanea | null; on: boolean; offsetMs: number; didattica: boolean; asincronieDidattiche?: boolean; gone: boolean };
 
 export const LinkedDevice: React.FC<{ wsUrl: string; pin: string }> = ({ wsUrl, pin }) => {
   const { language } = useLanguage();
@@ -71,7 +71,7 @@ export const LinkedDevice: React.FC<{ wsUrl: string; pin: string }> = ({ wsUrl, 
             ...ora, name: m.name || ora.name, ist: m.state.ventilatore ?? ora.ist,
             on: m.state.screen === 'running' && !!m.state.ventilatore,
             offsetMs: typeof m.state.at === 'number' ? m.state.at - Date.now() : ora.offsetMs,
-            didattica: !!m.state.didattica, gone: false,
+            didattica: !!m.state.didattica, asincronieDidattiche: !!m.state.asincronieDidattiche, gone: false,
           });
         }
         else if (m.t === 'mirror-gone') setModo((ora) => ora.k === 'mirror' && ora.id === m.from ? { ...ora, gone: true } : ora);
@@ -136,7 +136,7 @@ export const LinkedDevice: React.FC<{ wsUrl: string; pin: string }> = ({ wsUrl, 
       {modo.k === 'mirror' && (
         <>
           {modo.ist && modo.on
-            ? <Specchio ist={modo.ist} offsetMs={modo.offsetMs} didattica={modo.didattica} s={s}
+            ? <Specchio ist={modo.ist} offsetMs={modo.offsetMs} didattica={modo.didattica} asincronieDidattiche={!!modo.asincronieDidattiche} s={s}
                 onAzione={(azione) => send({ t: 'mirror-action', azione })} onStacca={() => proprio()} />
             : <div style={{ position: 'fixed', inset: 0, background: '#0f172a' }} />}
           {!modo.gone && !modo.ist && <Avviso><p className="text-lg text-slate-200" data-testid="mirror-connecting">{s.mirrorConnecting}</p></Avviso>}
