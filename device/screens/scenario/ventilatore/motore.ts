@@ -1292,7 +1292,8 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
           // Almeno cento millisecondi: con uno sforzo che strappa il trigger
           // apre prima, e un tratto di trenta millisecondi non si vedrebbe.
           const a = Math.max(t, da + 0.1)
-          for (const b of prima ? [prima, out] : [out])
+          // sul confine il blocco che si è appena chiuso è `chiudendo`, non ancora `prima`
+          for (const b of chiudendo ? [chiudendo, out] : prima ? [prima, out] : [out])
             for (let q = Math.max(0, Math.round((da - b.inizio) / PASSO)); q <= Math.round((a - b.inizio) / PASSO) && q < n; q++) b.trigger[q] = 1
         }
       }
@@ -1693,6 +1694,36 @@ const MEMORIA_MASSIMA = 24
 // dell'impronta si ricorda accanto a loro, il resto sono pochi numeri.
 const IMPRONTE_IMPOSTAZIONI = new WeakMap<object, string>()
 
+// ## La compliance che il motore integra, a gradini dello 0,5 %
+//
+// Il polmone alla PEEP (`polmoneOra`) cambia di continuo e di pochissimo: con
+// l'ossigeno al cento per cento l'atelettasia da assorbimento toglie un
+// centesimo di ml/cmH₂O a ogni battito. Ogni centesimo era uno stato nuovo del
+// motore: il blocco in corso si rifaceva da capo, e la catena (`motoreDal`)
+// ripartiva ogni due secondi. A gradini dello 0,5 % — un quarto di ml/cmH₂O su
+// cinquanta, sotto quello che un ventilatore misura — il motore integra lo
+// stesso polmone finché il cambiamento non conta.
+
+const GRADINO_COMPLIANCE = 0.005
+const QUANTIZZATI = new WeakMap<StatoVentilatore['fisiologia'], StatoVentilatore['fisiologia']>()
+
+function complianceMotore(c: number): number {
+  if (!(c > 0)) return c
+  return Math.exp(Math.round(Math.log(c) / GRADINO_COMPLIANCE) * GRADINO_COMPLIANCE)
+}
+
+function quantizzato(stato: StatoVentilatore): StatoVentilatore {
+  const f = stato.fisiologia
+  let q = QUANTIZZATI.get(f)
+  if (!q) {
+    const c = complianceMotore(f.compliance)
+    q = c === f.compliance ? f : { ...f, compliance: c }
+    QUANTIZZATI.set(f, q)
+    QUANTIZZATI.set(q, q)
+  }
+  return q === f ? stato : { ...stato, fisiologia: q }
+}
+
 function chiaveBase(stato: StatoVentilatore): string {
   let imp = IMPRONTE_IMPOSTAZIONI.get(stato.impostazioni)
   if (imp === undefined) {
@@ -1705,7 +1736,7 @@ function chiaveBase(stato: StatoVentilatore): string {
   return [
     stato.modalita,
     imp,
-    f.compliance,
+    complianceMotore(f.compliance),
     f.resistenza,
     f.complianceParete,
     f.limitazioneFlusso,
@@ -1800,6 +1831,7 @@ function ricorda(k: string, b: Blocco) {
 }
 
 function blocco(stato: StatoVentilatore, inizio: number): Blocco {
+  stato = quantizzato(stato)
   const k = chiave(stato, inizio)
   let b = MEMORIA.get(k)
   if (b) {
@@ -1896,6 +1928,7 @@ function statoLibero(stato: StatoVentilatore): StatoVentilatore {
 }
 
 function bloccoEAdi(stato: StatoVentilatore, inizio: number): Float32Array {
+  stato = quantizzato(stato)
   const k = 'E|' + chiave(stato, inizio)
   let b = MEMORIA_EADI.get(k)
   if (b) return b

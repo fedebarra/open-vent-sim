@@ -66,6 +66,17 @@ describe('il motore in catena', () => {
     for (let t = 300; t < 480; t += 0.41) expect(campioneMotore(t, conAncora).paw).toBe(campioneMotore(t, senza).paw);
   });
 
+  it('un atto innescato proprio sul confine colora il suo sforzo anche nel blocco che si è appena chiuso', () => {
+    svuotaMemoriaMotore();
+    let ist = istantaneaIniziale('niv', 0, { pesoKg: 70, etco2: null, spo2: null, heartRate: 80, map: null });
+    ist = applica(ist, { tipo: 'standby', ventilando: true }, 0).istantanea;
+    ist = applica(ist, { tipo: 'modalita', modalita: 'PC' as never }, 0).istantanea;
+    ist = { ...ist, seme: 3, drive: { ...ist.drive, frequenza: 8, intensita: 0.5 }, fisiologia: { ...ist.fisiologia, perditaMaschera: 100 } };
+    const s = polmoneOra(statoDa(ist));
+    expect(campioneMotore(1760, s).inTrigger).toBe(true);
+    for (const t of [1759.92, 1759.97, 1759.999]) expect(campioneMotore(t, s).inTrigger, `a ${t}`).toBe(true);
+  });
+
   it('batti mette l\'ancora quando cambia quello che il motore integra, e solo allora', () => {
     let ist = istantaneaIniziale('invasiva', 0, { pesoKg: 70, etco2: null, spo2: null, heartRate: 80, map: null });
     ist = applica(ist, { tipo: 'standby', ventilando: true }, 0).istantanea;

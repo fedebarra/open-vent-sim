@@ -617,7 +617,9 @@ export function batti(istantanea: VentIstantanea, tSec: number, dtSec: number): 
  * comincia adesso (`motoreDal`): da qui la sua catena di blocchi.
  */
 function conMotoreDal(istantanea: VentIstantanea, tSec: number): VentIstantanea {
-  const impronta = improntaMotore(statoDa(istantanea))
+  // il polmone com'è alla PEEP, quello che le curve fanno integrare al motore (`puntoOnda`): con lo stato grezzo
+  // l'ancora restava ferma mentre il polmone disegnato cambiava, e la catena si rifaceva da lontano
+  const impronta = improntaMotore(polmoneOra(statoDa(istantanea)))
   if (impronta === istantanea.motoreImpronta && istantanea.motoreDal !== undefined) return istantanea
   return { ...istantanea, motoreImpronta: impronta, motoreDal: tSec }
 }
