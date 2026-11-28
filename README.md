@@ -6,7 +6,7 @@
 
 📄 **The paper:** [*Simulator development using natural language: clinician-led innovation through artificial intelligence*](https://doi.org/10.1186/s41077-026-00467-2), Advances in Simulation 2026. If you use Open Vent Sim in a course, a thesis or a paper, [please cite it](#11-how-to-cite).
 
-<p align="center"><a href="https://fedebarra.github.io/open-vent-sim/video.html"><img src="docs/media/readme-preview.gif" width="760" alt="Open Vent Sim in 90 seconds: the three machines, the instructor console, neural assist, NIV, high flow, the guided tour"></a><br><b><a href="https://fedebarra.github.io/open-vent-sim/video.html">▶ Watch the 90-second video</a></b></p>
+<p align="center"><a href="https://fedebarra.github.io/open-vent-sim/video.html"><img src="docs/media/readme-preview.gif" width="760" alt="Open Vent Sim in two minutes: the three machines, the instructor console, real asynchronies and the teaching mode, neural assist, NIV, high flow, the guided tour"></a><br><b><a href="https://fedebarra.github.io/open-vent-sim/video.html">▶ Watch the two-minute video</a></b></p>
 
 > ⚠️ **For education only.** Not a medical device. Never use it for clinical decisions.
 
@@ -48,6 +48,7 @@
 <tr><td width="50%" valign="top"><img src="docs/gifs/g3-cough-alarm-en.gif" width="100%" alt="The patient coughs: Paw hits the limit and the alarm sounds"><br><sub>The patient coughs: Paw hits the limit and the alarm sounds</sub></td><td width="50%" valign="top"><img src="docs/gifs/g4-eit-en.gif" width="100%" alt="EIT with pendelluft and PEEP trial"><br><sub>EIT with pendelluft and PEEP trial</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/gifs/g5-catheter-en.gif" width="100%" alt="Neural assist: the learner pulls the EAdi catheter into place by reading four oesophageal ECG leads"><br><sub>Neural assist: the learner pulls the EAdi catheter into place by reading four oesophageal ECG leads</sub></td><td width="50%" valign="top"><img src="docs/gifs/g6-neuro-en.gif" width="100%" alt="NEURO: the pressure follows the diaphragm"><br><sub>NEURO: the pressure follows the diaphragm</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/gifs/g7-niv-mask-off-en.gif" width="100%" alt="NIV: the mask comes off, the machine pauses and alarms"><br><sub>NIV: the mask comes off, the machine pauses and alarms</sub></td><td width="50%" valign="top"><img src="docs/gifs/g8-highflow-en.gif" width="100%" alt="High flow: the instructor blocks the cannula and the device says so"><br><sub>High flow: the instructor blocks the cannula and the device says so</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/gifs/g10-teaching-en.gif" width="100%" alt="Teaching mode: freeze the traces, tap a coloured breath, read what the asynchrony is"><br><sub>Teaching mode: freeze, tap a coloured breath, read what the asynchrony is</sub></td><td width="50%" valign="top"><img src="docs/gifs/g11-ramic-en.gif" width="100%" alt="Asynchronies as 155 ICU patients had them (RAMIC-I), in clusters"><br><sub>Asynchronies as 155 ventilated ICU patients had them, in clusters (RAMIC-I, an open dataset)</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/gifs/g9-tour-en.gif" width="100%" alt="A guided tour on every screen"><br><sub>A guided tour on every screen</sub></td><td width="50%"></td></tr>
 </table>
 
@@ -253,7 +254,7 @@ The log survives closing and reopening the console.
 
 - **A breathing engine with no jumps.** The engine computed each 20-second stretch on its own. With a large NIV leak or some asynchronies, two neighbouring stretches could tell the breath across the border in two different ways, and the trace jumped. Now the stretches are chained from the moment the patient's state starts. Every screen, mirrors included, draws the same curve.
 - **Loops and settings on the breaths you see.** The PV/FV loops cut each breath where it really starts, and draw it with the settings in force at the time. A confirmed setting always starts on a visible breath. In CPAP it starts at once.
-- **Asynchronies come in clusters, as at the bedside.** Quiet spells alternate with periods when the patient fights, following the transitions measured in 155 ICU patients ([RAMIC-I](#data-and-sources)). The *As in RAMIC-I* button sets the asynchronies typical of the current mode.
+- **Asynchronies come in clusters, as at the bedside.** Quiet spells alternate with periods when the patient fights, following the transitions measured in 155 ICU patients ([RAMIC-I](#data-and-sources), an open dataset of ventilated patients from Parc Taulí, Spain). The *As in RAMIC-I* button sets the asynchronies typical of the current mode.
 - **Asynchrony index for the instructor.** The console shows the index over the last 2 and 10 minutes, by type. It flags when the burden stays above 10% for 3 minutes. The index is also a trend in the session log. The engine counts it breath by breath, so it is exact, not estimated.
 - **Patient effort and irregularity.** The console shows the muscle pressure-time product (PTPmus), with the share the machine does not assist. It also shows the sample entropy of Paw.
 - **Two new artefacts.** A cuff leak in invasive ventilation (VTe below VTi, volume not returning to zero) and a vibrating exhalation valve.
@@ -450,7 +451,9 @@ On GitHub the same reference is behind the **“Cite this repository”** button
 
 ### Data and sources
 
-The engine's asynchronies and the preset checks use the **RAMIC-I** dataset. It is licensed CC BY 4.0, so it can be reused with attribution:
+**What RAMIC-I is.** An open research dataset from the ICU of Parc Taulí University Hospital (Sabadell, Spain): 155 adults on invasive ventilation, followed for 8 days each between 2015 and 2019. Their breathing mechanics and their patient–ventilator asynchronies were recorded continuously and summarised every 10 minutes; the raw waveforms are not included. Open Vent Sim uses it for three things: asynchronies come and go in clusters with the transitions measured in those patients, and the *As in RAMIC-I* button gives the asynchronies typical of each mode, and the patient presets are checked against the mechanics measured there.
+
+The dataset is licensed CC BY 4.0, so it can be reused with attribution:
 
 > Santos-Pulpón V, Suñol F, López-Aguilar J, de Haro C, Fernández-Gonzalo S, Gomà G, Diaz Santos E, Huhle R, Wittenstein J, Blanch L, Sarlabous L. *Real-time Agnostic Monitoring for Intensive Care (RAMIC-I)*, version 3.0. CORA Repositori de Dades de Recerca, 2025. [doi:10.34810/data2509](https://doi.org/10.34810/data2509)
 

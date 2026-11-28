@@ -92,6 +92,28 @@ await regia.getByTestId('cough-fit').click();
 await scene(vent, 'alarm', 5000);
 await regia.getByTestId('tab-patient').click();
 await regia.getByTestId('preset-normale').click();
+
+// ---- 3.11: asynchronies from real patients (RAMIC-I), the index, and the teaching mode
+await vent.waitForTimeout(6000);
+await regia.getByTestId('tab-async').click();
+await scene(regia, 'ramic-console', 4500, async () => { await regia.waitForTimeout(900); await regia.getByTestId('async-preset-ramic').click(); });
+await regia.getByTestId('opt-asinc-didattica').check();
+await vent.waitForTimeout(12000);
+await scene(vent, 'teaching', 6000);
+await scene(vent, 'teaching-explain', 7000, async () => {
+  await vent.waitForTimeout(1200);
+  await vent.locator('.simvent__congela').click();
+  await vent.waitForTimeout(1300);
+  await vent.getByTestId('zona-asincronia').last().click();
+});
+await vent.locator('.simvent__congela').click();
+// the index needs whole minutes: let two go by, then open the advanced measures
+await vent.waitForTimeout(110000);
+await regia.getByTestId('async-advanced').locator('summary').click();
+await scene(regia, 'async-index', 5000);
+await regia.getByTestId('patient-clean').click();
+await vent.waitForTimeout(3000);
+
 await vent.getByTestId('vista-eit').click();
 await vent.waitForTimeout(4000);
 await scene(vent, 'eit', 5000);

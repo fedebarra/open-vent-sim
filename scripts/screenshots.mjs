@@ -44,6 +44,14 @@ await vent.waitForTimeout(1500); await shot(vent, '12-learner-asynchrony');
 await regia.getByTestId('tab-machine').click(); await regia.getByTestId('opt-didattica').check(); await regia.getByTestId('tab-async').click();
 await vent.getByTestId('vista-loop').click(); await vent.waitForTimeout(6000); await vent.getByTestId('loop-riferimento').click(); await shot(vent, '21-loops');
 await vent.getByTestId('vista-curve').click(); await vent.getByTestId('vista-palv').click(); await vent.waitForTimeout(12000); await shot(vent, '22-palv-pmus');
+// 3.11: asynchronies as in RAMIC-I, the teaching mode on the learner's screen, the asynchrony index on the console
+await vent.getByTestId('vista-palv').click();
+await regia.getByTestId('tab-async').click(); await regia.getByTestId('async-preset-ramic').click(); await regia.getByTestId('opt-asinc-didattica').check();
+await vent.waitForTimeout(14000); await vent.locator('.simvent__congela').click(); await vent.waitForTimeout(600);
+await vent.getByTestId('zona-asincronia').last().click(); await shot(vent, '28-teaching-explain');
+await vent.locator('.simvent__congela').click();
+await regia.waitForTimeout(110000); await regia.getByTestId('async-advanced').locator('summary').click(); await shot(regia, '29-regia-async-index');
+await regia.getByTestId('patient-clean').click(); await vent.waitForTimeout(3000);
 await vent.getByTestId('vista-palv').click();
 await regia.getByTestId('tab-lung').click(); await shot(regia, '13-regia-lung');
 await regia.getByTestId('tab-machine').click(); await regia.getByTestId('param-peep').fill('8'); await regia.getByTestId('param-send-peep').click(); await shot(regia, '14-regia-machine');

@@ -122,6 +122,7 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
   // OVS 3.11: a sustained asynchrony burden goes in the log (and the recording) when it starts and when it ends. It is
   // the console's own reading, not an alarm of the learner's ventilator: it is filed under the director.
   const caricoRef = useRef<Record<string, boolean>>({});
+  const [confermaPulito, setConfermaPulito] = useState(false);
   useEffect(() => {
     const id = setInterval(() => {
       for (const [vent, sn] of Object.entries(snapsRef.current) as [string, VentSnapshot][]) {
@@ -364,9 +365,20 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
                 </button>
               ))}
               <button data-testid="patient-clean" title={s.cleanPatientHint} disabled={!ist} onClick={() => {
-                paziente({ preset: 'normale', asincronia: null, fisiologia: { monopolmonare: null, perditaCuffia: 0, valvolaEspiratoria: 0 } as any, scambio: 'predefiniti' }, s.cleanPatient, 0);
+                // to the whole class: a second click confirms
+                if (sendAll && !confermaPulito) { setConfermaPulito(true); setTimeout(() => setConfermaPulito(false), 3000); return; }
+                setConfermaPulito(false);
+                const normale = PRESET_FISIOLOGIA.normale;
+                paziente({
+                  preset: 'normale', asincronia: null,
+                  fisiologia: { monopolmonare: null, perditaCuffia: 0, valvolaEspiratoria: 0 } as any,
+                  drive: { ...normale.drive, variabilita: 0, espirioAttivo: 0, forma: null, responsivo: false, forza: 1 } as any,
+                  vitali: { spo2: 98, etco2: 38, heartRate: 75, map: 85 }, scambio: 'predefiniti',
+                }, s.cleanPatient, 0);
+                setRamps((r) => r.filter((x) => !targets().includes(x.vent)));
                 opzioneDidattica('asincronie', false);
-              }} className="ml-auto mb-1 px-3 py-1 rounded-lg bg-slate-800 border border-slate-600 hover:border-emerald-500 text-sm disabled:opacity-40">{s.cleanPatient}</button>
+                opzioneDidattica('tracce', false);
+              }} className={`ml-auto mb-1 px-3 py-1 rounded-lg border text-sm disabled:opacity-40 ${confermaPulito ? 'bg-amber-700 border-amber-400' : 'bg-slate-800 border-slate-600 hover:border-emerald-500'}`}>{confermaPulito ? s.cleanPatientConfirmAll : s.cleanPatient}</button>
               <label className="flex items-center gap-2 text-slate-300 pb-1 pr-2">{s.sendTo}:
                 <select data-testid="send-to" value={sendAll ? 'all' : 'one'} onChange={(e) => setSendAll(e.target.value === 'all')} className="bg-slate-800 border border-slate-700 rounded px-2 py-1">
                   <option value="one">{s.sendToThis}</option><option value="all">{s.sendToAll}</option>
@@ -394,10 +406,10 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
             <div className="max-h-[78vh] overflow-y-auto space-y-1 text-xs" data-testid="regia-log">
               {log.length === 0 && <p className="text-slate-500">{s.logEmpty}</p>}
               {[...log].reverse().map((l, i) => (
-                <div key={i} className={`border-l-2 pl-2 ${l.source === 'director' ? 'border-amber-400' : l.source === 'device' ? 'border-red-400' : 'border-sky-400'}`}>
+                <div key={i} className={`border-l-2 pl-2 ${l.kind === 'regia-carico' ? 'border-fuchsia-400' : l.source === 'director' ? 'border-amber-400' : l.source === 'device' ? 'border-red-400' : 'border-sky-400'}`}>
                   <span className="text-slate-500">{new Date(l.at).toLocaleTimeString()}</span>{' '}
                   <span className="text-slate-400">{ventName(vents.find((v) => v.id === l.vent)?.name || l.vent, language)}</span>{' '}
-                  <span className={l.source === 'director' ? 'text-amber-200' : 'text-sky-200'}>[{l.source === 'director' ? s.director : l.source === 'device' ? s.system : s.learner}]</span>{' '}
+                  <span className={l.kind === 'regia-carico' ? 'text-fuchsia-200' : l.source === 'director' ? 'text-amber-200' : 'text-sky-200'}>[{l.kind === 'regia-carico' ? s.indexTag : l.source === 'director' ? s.director : l.source === 'device' ? s.system : s.learner}]</span>{' '}
                   <span className="break-words">{l.text}</span>
                 </div>
               ))}
@@ -488,8 +500,8 @@ const VentRow: React.FC<{ v: VentInfo; snap?: VentSnapshot; s: RemoteStrings; tr
           ? `${tr(NOME_AMBIENTE[ist.ambiente])} · ${ist.modalita} · ${ist.ventilando ? s.ventilating : s.standby}`
           : (s as any)['screen_' + snap.screen] || snap.screen}
         {ist && ist.allarmi.length > 0 && <span className={`ml-1 ${ist.allarmi.some((a) => gravitaDi(a) === 'rosso') ? 'text-red-400' : 'text-amber-400'}`}>● {ist.allarmi.length}</span>}
-        {snap?.asincronieDidattiche && <span data-testid={`pill-teaching-${v.id}`} className="ml-1 px-1.5 rounded bg-fuchsia-900/60 text-fuchsia-200 text-[10px] font-semibold">{s.pillTeaching}</span>}
-        {ist && caricoSostenuto(ist.asincronieMinuti, orologio(ist)) && <span data-testid={`pill-burden-${v.id}`} className="ml-1 px-1.5 rounded bg-red-900/70 text-red-200 text-[10px] font-semibold">{s.pillBurden}</span>}
+        {snap?.asincronieDidattiche && <span data-testid={`pill-teaching-${v.id}`} className="ml-1 px-1.5 rounded bg-fuchsia-900/60 text-fuchsia-200 text-[10px] font-semibold whitespace-nowrap inline-block">{s.pillTeaching}</span>}
+        {ist && caricoSostenuto(ist.asincronieMinuti, orologio(ist)) && <span data-testid={`pill-burden-${v.id}`} title={s.asyncBurdenOn} className="ml-1 px-1.5 rounded bg-red-900/70 text-red-200 text-[10px] font-semibold whitespace-nowrap inline-block">{s.pillBurden}</span>}
       </div>
     </li>
   );
@@ -650,6 +662,9 @@ function useStatoVentilatore(dalVentilatore: boolean): [boolean, (v: boolean) =>
 }
 
 /** OVS 3.11: the asynchrony index, counted by the engine — last 2 and 10 minutes, by type, and the sustained burden. */
+/** The advanced fold stays as the instructor left it, across tab changes. */
+const avanzateAperte = { v: false };
+
 const IndiceAsincronia: React.FC<{ s: RemoteStrings; name: (k: TipoAsincronia) => string; ist: VentIstantanea }> = ({ s, name, ist }) => {
   const t = orologio(ist);
   const due = indiceUltimi(ist.asincronieMinuti, t, 2);
@@ -680,10 +695,10 @@ const IndiceAsincronia: React.FC<{ s: RemoteStrings; name: (k: TipoAsincronia) =
         )}
         {carico && <span data-testid="async-burden" className="text-red-300 font-semibold">{s.asyncBurdenOn}</span>}
       </div>
-      <p className="text-slate-500 mt-1">{s.asyncIndexLegend}</p>
-      {letture?.ptp && (
-        <details className="mt-1" data-testid="async-advanced">
-          <summary className="cursor-pointer text-slate-400">{s.advancedMeasures}</summary>
+      <details className="mt-1" data-testid="async-advanced" open={avanzateAperte.v} onToggle={(e) => { avanzateAperte.v = (e.currentTarget as HTMLDetailsElement).open; }}>
+        <summary className="cursor-pointer text-slate-400">{s.advancedMeasures}</summary>
+        <p className="text-slate-500 mt-1">{s.asyncIndexLegend}</p>
+        {letture?.ptp && <>
           <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline mt-1 text-slate-300">
             <span>PTPmus <b data-testid="ptp-total">{Math.round(letture.ptp.totale)}</b> cmH₂O·s/min</span>
             <span>{s.ptpUnassisted}: <b>{letture.ptp.totale > 0 ? Math.round((letture.ptp.nonAssistito / letture.ptp.totale) * 100) : 0}%</b></span>
@@ -691,8 +706,8 @@ const IndiceAsincronia: React.FC<{ s: RemoteStrings; name: (k: TipoAsincronia) =
           </div>
           <p className="text-slate-500 mt-1">{s.ptpLegend}</p>
           <p className="text-slate-500">{s.sampEnLegend}</p>
-        </details>
-      )}
+        </>}
+      </details>
     </div>
   );
 };
@@ -726,10 +741,7 @@ const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAppl
       <IndiceAsincronia s={s} name={name} ist={ist} />
       <label className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${teaching ? 'border-fuchsia-500 bg-fuchsia-950/30' : 'border-slate-700'}`}>
         <input type="checkbox" data-testid="opt-asinc-didattica" checked={didattica} onChange={(e) => { setDidattica(e.target.checked); onTeaching(e.target.checked); }} className="accent-fuchsia-400 mt-0.5" />
-        <span>
-          <span className="font-semibold text-slate-200">{s.teachingAsync}</span>
-          <span className="block text-xs text-slate-400">{s.teachingAsyncCaption}</span>
-        </span>
+        <span className="text-sm"><span className="font-semibold text-slate-200">{s.teachingAsync}</span> <span className="text-xs text-slate-400">· {s.teachingAsyncCaption}</span></span>
       </label>
       <div className="flex flex-wrap gap-1 items-center">
         <span className="text-slate-400 mr-1">{s.asyncPresets}:</span>
@@ -746,6 +758,7 @@ const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAppl
           }} className="px-2.5 py-1 rounded bg-slate-800 border border-emerald-700 hover:border-emerald-400">{s.apresetRamic} <span className="text-[10px] text-emerald-300 uppercase">{s.fromRealData}</span></button>
         )}
       </div>
+      {ramic && <p className="text-xs text-slate-500 -mt-2" data-testid="ramic-what">{s.ramicWhat}</p>}
       <div className="grid grid-cols-2 gap-1">
         {TIPI_ASINCRONIA.map((k) => (
           <button key={k} data-testid={`async-${k}`} disabled={!possibile(k)} onClick={() => setTipo(k)} className={`text-left px-3 py-2 rounded-lg border disabled:opacity-40 disabled:cursor-not-allowed ${tipo === k ? 'bg-amber-900/40 border-amber-500' : 'bg-slate-800 border-slate-700 hover:border-slate-500'}`}>
@@ -789,8 +802,9 @@ const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAppl
           onApply({ asincronia: { tipo, quota, grado, ...(tutte ? { insieme: tutte } : {}), ...grappoliDa(grappoli) }, drive: { frequenza: freq, intensita: intens } }, `${name(tipo)} ${Math.round(quota * 100)}%${insieme ? ` + ${name(insieme[0].tipo)} ${Math.round(q2 * 100)}%` : ''}${grappoli > 0 ? ` · ${s.asyncClusters.toLowerCase()}` : ''}`, 0);
         }} className="px-5 py-2 rounded-lg bg-amber-600 disabled:bg-slate-700 font-semibold">{s.apply}</button>
         <button data-testid="async-stop" onClick={() => { setTipo(null); onApply({ asincronia: null }, s.asyncStop, 0); }} className="px-4 py-2 rounded-lg bg-slate-700">{s.asyncStop}</button>
+        {tipo && !possibile(tipo) && <span className="text-xs text-amber-300">{name(tipo)}: {s.asyncNotInMode}</span>}
         <span className="text-xs text-slate-300" data-testid="async-current">
-          {ist.asincronia ? `● ${elencoAsincronie(ist.asincronia).map((x) => `${name(x.tipo)} ${Math.round(x.quota * 100)}%`).join(' + ')}` : ''}
+          {ist.asincronia ? `● ${elencoAsincronie(ist.asincronia).map((x) => `${name(x.tipo)} ${Math.round(x.quota * 100)}%${possibile(x.tipo) ? '' : ` (${s.asyncHiddenInMode})`}`).join(' + ')}` : ''}
           {livello !== null && <> · {s.asyncClusters.toLowerCase()}: <b>{(s as any)['livello_' + NOMI_LIVELLI[livello]]}</b> ({s.asyncNowAbout} {Math.round(quotaTotale * RAMIC_PESI[livello] * 100)}%)</>}
         </span>
         {terzaOra && (

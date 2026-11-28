@@ -6,7 +6,7 @@
 
 📄 **L'articolo:** [*Simulator development using natural language: clinician-led innovation through artificial intelligence*](https://doi.org/10.1186/s41077-026-00467-2), Advances in Simulation 2026. Se usi Open Vent Sim in un corso, una tesi o un lavoro, [citalo così](#11-come-citare).
 
-<p align="center"><a href="https://fedebarra.github.io/open-vent-sim/video.html"><img src="docs/media/readme-preview.gif" width="760" alt="Open Vent Sim in 90 secondi: le tre macchine, la regia, l'assistenza neurale, la NIV, l'alto flusso, la guida passo passo"></a><br><b><a href="https://fedebarra.github.io/open-vent-sim/video.html">▶ Guarda il video di 90 secondi</a></b> (in inglese)</p>
+<p align="center"><a href="https://fedebarra.github.io/open-vent-sim/video.html"><img src="docs/media/readme-preview.gif" width="760" alt="Open Vent Sim in due minuti: le tre macchine, la regia, le asincronie dal vero e la modalità didattica, l'assistenza neurale, la NIV, l'alto flusso, la guida passo passo"></a><br><b><a href="https://fedebarra.github.io/open-vent-sim/video.html">▶ Guarda il video di due minuti</a></b> (in inglese)</p>
 
 > ⚠️ **Solo per la didattica.** Non è un dispositivo medico e non va mai usato per decisioni cliniche.
 
@@ -48,6 +48,7 @@
 <tr><td width="50%" valign="top"><img src="docs/gifs/g3-cough-alarm.gif" width="100%" alt="Il paziente tossisce: la Paw arriva al limite e suona l’allarme"><br><sub>Il paziente tossisce: la Paw arriva al limite e suona l’allarme</sub></td><td width="50%" valign="top"><img src="docs/gifs/g4-eit.gif" width="100%" alt="EIT con pendelluft e PEEP trial"><br><sub>EIT con pendelluft e PEEP trial</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/gifs/g5-catheter.gif" width="100%" alt="Assistenza neurale: lo studente mette a posto il catetere EAdi leggendo quattro derivazioni ECG esofagee"><br><sub>Assistenza neurale: lo studente mette a posto il catetere EAdi leggendo quattro derivazioni ECG esofagee</sub></td><td width="50%" valign="top"><img src="docs/gifs/g6-neuro.gif" width="100%" alt="NEURO: la pressione segue il diaframma"><br><sub>NEURO: la pressione segue il diaframma</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/gifs/g7-niv-mask-off.gif" width="100%" alt="NIV: la maschera si stacca, la macchina va in pausa e suona"><br><sub>NIV: la maschera si stacca, la macchina va in pausa e suona</sub></td><td width="50%" valign="top"><img src="docs/gifs/g8-highflow.gif" width="100%" alt="Alto flusso: la regia ostruisce la cannula e l’apparecchio lo dice"><br><sub>Alto flusso: la regia ostruisce la cannula e l’apparecchio lo dice</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="docs/gifs/g10-teaching.gif" width="100%" alt="Modalità didattica: si congelano le curve, si tocca un atto colorato, si legge che asincronia è"><br><sub>Modalità didattica: curve congelate, si tocca un atto colorato e si legge che asincronia è</sub></td><td width="50%" valign="top"><img src="docs/gifs/g11-ramic.gif" width="100%" alt="Le asincronie come le avevano 155 pazienti di terapia intensiva (RAMIC-I), a grappoli"><br><sub>Le asincronie come le avevano 155 pazienti ventilati in terapia intensiva, a grappoli (RAMIC-I, un dataset aperto)</sub></td></tr>
 <tr><td width="50%" valign="top"><img src="docs/gifs/g9-tour.gif" width="100%" alt="Una guida passo passo su ogni schermata"><br><sub>Una guida passo passo su ogni schermata</sub></td><td width="50%"></td></tr>
 </table>
 
@@ -253,7 +254,7 @@ Il registro resta salvato anche se chiudi e riapri la regia.
 
 - **Un motore del respiro senza salti.** Il motore calcolava ogni tratto di 20 secondi per conto suo. Con una perdita grande in NIV, o con certe asincronie, due tratti vicini potevano raccontare in due modi diversi l'atto a cavallo del confine, e la curva saltava. Ora i tratti sono in catena da quando comincia lo stato del paziente. Ogni schermo, specchi compresi, disegna la stessa curva.
 - **Loop e regolazioni sugli atti che si vedono.** I loop PV/FV tagliano ogni atto dove comincia davvero e lo disegnano con le regolazioni di allora. Una regolazione confermata parte sempre da un atto visibile; in CPAP vale subito.
-- **Le asincronie vengono a grappoli, come al letto.** Si alternano periodi tranquilli e periodi in cui il paziente lotta, secondo i passaggi misurati su 155 pazienti di terapia intensiva ([RAMIC-I](#dati-e-fonti)). Il pulsante *Come in RAMIC-I* imposta le asincronie tipiche della modalità in corso.
+- **Le asincronie vengono a grappoli, come al letto.** Si alternano periodi tranquilli e periodi in cui il paziente lotta, secondo i passaggi misurati su 155 pazienti di terapia intensiva ([RAMIC-I](#dati-e-fonti), un dataset aperto di pazienti ventilati del Parc Taulí, in Spagna). Il pulsante *Come in RAMIC-I* imposta le asincronie tipiche della modalità in corso.
 - **Indice di asincronia per il docente.** La regia mostra l'indice degli ultimi 2 e 10 minuti, per tipo, e segnala quando il carico resta sopra il 10% per 3 minuti. L'indice è anche un trend nel registro della sessione. Il motore lo conta atto per atto, quindi è esatto, non stimato.
 - **Sforzo e irregolarità del paziente.** La regia mostra il prodotto pressione-tempo dei muscoli (PTPmus), con la parte che la macchina non assiste. Mostra anche l'entropia campionaria della Paw.
 - **Due artefatti nuovi.** La perdita alla cuffia in invasiva (VTe sotto il VTi, il volume che non torna a zero) e la valvola espiratoria che vibra.
@@ -450,7 +451,9 @@ Su GitHub lo stesso riferimento è nel pulsante **«Cite this repository»** (fi
 
 ### Dati e fonti
 
-Le asincronie del motore e il controllo dei preset usano il dataset **RAMIC-I**. Ha licenza CC BY 4.0, quindi si può riusare citandolo:
+**Che cos'è RAMIC-I.** Un dataset aperto di ricerca della terapia intensiva dell'Ospedale universitario Parc Taulí (Sabadell, Spagna): 155 adulti in ventilazione invasiva, seguiti per 8 giorni ciascuno fra il 2015 e il 2019. La meccanica respiratoria e le asincronie paziente-ventilatore sono state registrate di continuo e riassunte ogni 10 minuti; le curve grezze non ci sono. Open Vent Sim lo usa per tre cose: le asincronie vanno e vengono a grappoli con i passaggi misurati in quei pazienti, e il pulsante *Come in RAMIC-I* dà le asincronie tipiche di ogni modalità, e i preset del paziente sono controllati sulla meccanica misurata lì.
+
+Il dataset ha licenza CC BY 4.0, quindi si può riusare citandolo:
 
 > Santos-Pulpón V, Suñol F, López-Aguilar J, de Haro C, Fernández-Gonzalo S, Gomà G, Diaz Santos E, Huhle R, Wittenstein J, Blanch L, Sarlabous L. *Real-time Agnostic Monitoring for Intensive Care (RAMIC-I)*, versione 3.0. CORA Repositori de Dades de Recerca, 2025. [doi:10.34810/data2509](https://doi.org/10.34810/data2509)
 
