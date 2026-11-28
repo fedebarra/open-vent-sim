@@ -39,7 +39,7 @@ import type { AzioneVentilatore } from './azioni'
 import { regolaPrvc, PRVC_PROVA } from './prvc'
 import { catetereA } from './catetere'
 import { RAPPORTI } from './pannello'
-import { attiRecenti, improntaMotore, motoreCopre, prossimoInizioDisegnato, BLOCCO_SEC, CALDO_SEC } from './motore'
+import { asincronieNelTempo, attiRecenti, improntaMotore, motoreCopre, prossimoInizioDisegnato, BLOCCO_SEC, CALDO_SEC } from './motore'
 import { forzaColpo, RITARDO_TOSSE_SEC, scoppiTosse } from './tosse'
 import {
   avanzaIsteresi,
@@ -54,7 +54,7 @@ import {
   type StatoScambio,
 } from './scambio'
 import type { Circuito } from '../../paziente/presidiFigura'
-import { DRIVE_ASSENTE, driveEfficace, type Drive, type ImpostazioniAsincronia } from './asincronie'
+import { DRIVE_ASSENTE, contaMinuto, driveEfficace, type Drive, type ImpostazioniAsincronia, type MinutoAsincronie } from './asincronie'
 import type { TranslationKey } from '../../../i18n/it'
 import {
   FISIOLOGIA_NORMALE,
@@ -228,6 +228,11 @@ export interface VentIstantanea {
   motoreDal?: number
   /** L'impronta del motore per cui vale `motoreDal`. */
   motoreImpronta?: string
+  /**
+   * Gli atti e le asincronie della regia contati per minuto, gli ultimi dieci
+   * (`contaMinuto`): l'indice di asincronia per il docente, contato e non stimato.
+   */
+  asincronieMinuti?: MinutoAsincronie[]
   /**
    * La frequenza per cui lo sfasamento qui sopra è stato calcolato.
    *
@@ -609,7 +614,18 @@ export function batti(istantanea: VentIstantanea, tSec: number, dtSec: number): 
   )
   const apneaDa = attesaRespiro(prossima, tSec)
   const apneaSec = apneaDa ? Math.max(0, tSec - apneaDa.sec) : null
-  return conMotoreDal({ ...prossima, limiti, apneaDa, allarmi: valuta(statoDa(prossima), misure, limiti, apneaSec) }, tSec)
+  return conMotoreDal({ ...prossima, limiti, apneaDa, allarmi: valuta(statoDa(prossima), misure, limiti, apneaSec), asincronieMinuti: contaAsincronie(prossima, tSec, dtSec) }, tSec)
+}
+
+/** Il conto per minuto delle asincronie del tratto che finisce adesso (`contaMinuto`). */
+function contaAsincronie(istantanea: VentIstantanea, tSec: number, dtSec: number): MinutoAsincronie[] | undefined {
+  const stato = polmoneOra(statoDa(istantanea))
+  if (!stato.ventilando || !motoreCopre(stato) || !(dtSec > 0)) return istantanea.asincronieMinuti
+  const da = tSec - Math.min(dtSec, 60)
+  // gli atti finiti in questo tratto (`attiRecenti` guarda l'inizio: la finestra è più lunga, si filtra la fine)
+  const atti = attiRecenti(tSec, stato, 20 + (tSec - da)).filter((a) => a.fine > da).length
+  const tipi = asincronieNelTempo(da, tSec, stato).map((e) => e.tipo)
+  return contaMinuto(istantanea.asincronieMinuti, tSec, atti, tipi)
 }
 
 /**

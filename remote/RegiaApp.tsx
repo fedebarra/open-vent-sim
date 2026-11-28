@@ -12,6 +12,7 @@ import { rt, RemoteStrings, ventName } from './strings';
 import { MiniWaves } from './MiniWaves';
 import { EVENT_LIBRARY, SequenceStep, parseSequence, EventDef } from './events';
 import { comandiScenario, parseScenario, scenarioDa } from './scenario';
+import { orologio } from '../device/screens/scenario/ventilatore/istantanea';
 import { SCENARI_PRONTI, type ScenarioPronto } from './scenari';
 import { Tour } from '../tour/Tour';
 import { REGIA_STEPS } from '../tour/regia';
@@ -23,7 +24,7 @@ import { useLanguage } from '../src/contexts/LanguageContext';
 import { translate } from '../device/i18n';
 import type { ComandoPaziente, VentIstantanea, AzioneVentilatore } from '../device/remoteTypes';
 import { PEEP_MINIMA_RI, PRESET_FISIOLOGIA, RECLUTAMENTO_SECONDI, sovradistensioneDi, trasmissioneToracica } from '../device/screens/scenario/ventilatore/fisica';
-import { PRESET_ASINCRONIA, TIPI_ASINCRONIA, elencoAsincronie, type TipoAsincronia } from '../device/screens/scenario/ventilatore/asincronie';
+import { GRAPPOLI_COMPRESSI, GRAPPOLI_DAL_VERO, PRESET_ASINCRONIA, TIPI_ASINCRONIA, caricoSostenuto, elencoAsincronie, indiceUltimi, livelloGrappolo, presetRamic, type TipoAsincronia } from '../device/screens/scenario/ventilatore/asincronie';
 import { MODALITA_PER_AMBIENTE, PARAMETRI, impostazioniVisibili, type ChiaveImpostazione } from '../device/screens/scenario/ventilatore/parametri';
 import { ALLARMI, completo, gravitaDi, type ChiaveAllarme, type EstremoLimite } from '../device/screens/scenario/ventilatore/allarmi';
 import { NOME_AMBIENTE, NOME_ASINCRONIA, NOME_MODALITA, NOME_PRESET, NOME_MANOVRA, NOME_QUADRO } from '../device/screens/scenario/ventilatore/nomi';
@@ -82,15 +83,27 @@ export const RegiaApp: React.FC<Props> = ({ wsUrl, regiaKey }) => {
   useEffect(() => { try { localStorage.setItem('ovs-recording', recording ? '1' : '0'); } catch { /* ignore */ } }, [recording]);
 
   // trend samples
+  const caricoRef = useRef<Record<string, boolean>>({});
   useEffect(() => {
     if (!recording) return;
     const id = setInterval(() => {
       const at = Date.now();
       const samples = (Object.entries(snapsRef.current) as [string, VentSnapshot][]).filter(([, sn]) => sn.ventilatore).map(([vent, sn]) => {
         const v = sn.ventilatore!; const m = v.misure as any;
-        return { at, vent, v: Object.fromEntries(Object.entries({ spo2: m.spo2 ?? v.paziente.spo2, etco2: m.etco2 ?? v.paziente.etco2, pPeak: m.pPeak, peep: v.impostazioni.peep, vte: m.volumeExpired, f: m.measuredFrequency, fio2: v.impostazioni.fio2, hr: v.paziente.heartRate, eadiPeak: m.eadiPicco, eadiMin: m.eadiMin }).filter(([, x]) => x !== null && x !== undefined && Number.isFinite(Number(x))).map(([k, x]) => [k, Number(x)])) };
+        const ai = indiceUltimi(v.asincronieMinuti, orologio(v), 2);
+        return { at, vent, v: Object.fromEntries(Object.entries({ spo2: m.spo2 ?? v.paziente.spo2, etco2: m.etco2 ?? v.paziente.etco2, pPeak: m.pPeak, peep: v.impostazioni.peep, vte: m.volumeExpired, f: m.measuredFrequency, fio2: v.impostazioni.fio2, hr: v.paziente.heartRate, eadiPeak: m.eadiPicco, eadiMin: m.eadiMin, ai: ai ? Math.round(ai.indice * 1000) / 10 : null }).filter(([, x]) => x !== null && x !== undefined && Number.isFinite(Number(x))).map(([k, x]) => [k, Number(x)])) };
       });
       if (samples.length) setRegistro((r) => r ? { ...r, campioni: [...r.campioni, ...samples] } : r);
+      // OVS 3.11: a sustained asynchrony burden goes in the log when it starts and when it ends
+      for (const [vent, sn] of Object.entries(snapsRef.current) as [string, VentSnapshot][]) {
+        const v = sn.ventilatore; if (!v) continue;
+        const ora = caricoSostenuto(v.asincronieMinuti, orologio(v));
+        if (ora !== !!caricoRef.current[vent]) {
+          caricoRef.current[vent] = ora;
+          const ai = indiceUltimi(v.asincronieMinuti, orologio(v), 3);
+          addVoce(at, vent, 'allarmi', 'system', ora ? `${s.asyncBurdenOn} (AI ${Math.round((ai?.indice ?? 0) * 100)}%)` : s.asyncBurdenOff);
+        }
+      }
     }, PASSO_CAMPIONE_MS);
     return () => clearInterval(id);
   }, [recording]);
@@ -603,6 +616,26 @@ const PatientTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAp
 };
 
 // ---------------------------------------------------------------- Async tab
+/** OVS 3.11: the asynchrony index, counted by the engine — last 2 and 10 minutes, by type, and the sustained burden. */
+const IndiceAsincronia: React.FC<{ s: RemoteStrings; name: (k: TipoAsincronia) => string; ist: VentIstantanea }> = ({ s, name, ist }) => {
+  const t = orologio(ist);
+  const due = indiceUltimi(ist.asincronieMinuti, t, 2);
+  const dieci = indiceUltimi(ist.asincronieMinuti, t, 10);
+  const carico = caricoSostenuto(ist.asincronieMinuti, t);
+  const pc = (x: number | undefined) => `${Math.round((x ?? 0) * 100)}%`;
+  return (
+    <div data-testid="async-index" className={`rounded-lg border px-3 py-2 text-xs ${carico ? 'border-red-500 bg-red-950/40' : 'border-slate-700 bg-slate-900'}`} title={s.asyncIndexHint}>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 items-baseline">
+        <span className="text-slate-400">{s.asyncIndex}</span>
+        <span>2 min: <b data-testid="async-index-2">{due ? pc(due.indice) : '—'}</b></span>
+        <span>10 min: <b>{dieci ? pc(dieci.indice) : '—'}</b></span>
+        {due && Object.entries(due.perTipo).filter(([, v]) => (v ?? 0) > 0).map(([k, v]) => <span key={k} className="text-slate-300">{name(k as TipoAsincronia)} {pc(v)}</span>)}
+        {carico && <span data-testid="async-burden" className="text-red-300 font-semibold">{s.asyncBurdenOn}</span>}
+      </div>
+    </div>
+  );
+};
+
 const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onApply: (p: Patch, label: string, rampSec: number) => void }> = ({ s, tr, ist, onApply }) => {
   const [tipo, setTipo] = useState<TipoAsincronia | null>(ist.asincronia?.tipo ?? null);
   const [quota, setQuota] = useState(ist.asincronia?.quota ?? 0.5);
@@ -612,16 +645,28 @@ const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAppl
   const [quota2, setQuota2] = useState(ist.asincronia?.insieme?.[0]?.quota ?? 0.25);
   const [freq, setFreq] = useState(num(ist.drive.frequenza, 14));
   const [intens, setIntens] = useState(num(ist.drive.intensita, 0.5));
+  // 3.11: clusters as in RAMIC-I (0 = fixed share)
+  const [grappoli, setGrappoli] = useState<number>(ist.asincronia?.grappoli?.intervalloSec ?? 0);
   const name = (k: TipoAsincronia) => tr(NOME_ASINCRONIA[k]);
+  const ramic = presetRamic(ist.modalita);
   return (
     <div className="space-y-3">
       <p className="text-slate-400 text-xs">{s.asyncIntro}</p>
+      <IndiceAsincronia s={s} name={name} ist={ist} />
       <div className="flex flex-wrap gap-1 items-center">
         <span className="text-slate-400 mr-1">{s.asyncPresets}:</span>
         {Object.entries(PRESET_ASINCRONIA).map(([k, v]) => (
           <button key={k} data-testid={`async-preset-${k}`} onClick={() => { setTipo(v.asincronia.tipo); setQuota(v.asincronia.quota); setGrado(v.asincronia.grado ?? 2); setTipo2(v.asincronia.insieme?.[0]?.tipo ?? null); setQuota2(v.asincronia.insieme?.[0]?.quota ?? 0.25); setFreq(v.drive.frequenza); setIntens(v.drive.intensita); onApply({ drive: v.drive, asincronia: v.asincronia }, (s as any)['apreset_' + k] || k, 0); }}
             className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 hover:border-amber-500">{(s as any)['apreset_' + k] || k}</button>
         ))}
+        {ramic && (
+          <button data-testid="async-preset-ramic" title={s.apresetRamicHint} onClick={() => {
+            const a = ramic.asincronia;
+            setTipo(a.tipo); setQuota(a.quota); setTipo2(a.insieme?.[0]?.tipo ?? null); setQuota2(a.insieme?.[0]?.quota ?? 0.25); setGrappoli(a.grappoli?.intervalloSec ?? 0);
+            setFreq(ramic.drive.frequenza); setIntens(ramic.drive.intensita);
+            onApply({ drive: ramic.drive, asincronia: a }, s.apresetRamic, 0);
+          }} className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 hover:border-amber-500">{s.apresetRamic}</button>
+        )}
       </div>
       <div className="grid grid-cols-2 gap-1">
         {TIPI_ASINCRONIA.map((k) => (
@@ -642,6 +687,15 @@ const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAppl
           </select>
         </label>
         {tipo2 && tipo2 !== tipo ? <Slider label={s.asyncQuotaWith} value={Math.min(quota2, 1 - quota) * 100} min={0} max={Math.max(0, Math.round((1 - quota) * 100))} step={5} unit="%" onChange={(v) => setQuota2(v / 100)} /> : <div />}
+        <label className="flex flex-col gap-1">
+          <span className="text-slate-400">{s.asyncClusters}</span>
+          <select data-testid="async-clusters" value={grappoli} onChange={(e) => setGrappoli(Number(e.target.value))} title={s.asyncClustersHint} className="bg-slate-800 border border-slate-700 rounded px-2 py-1.5">
+            <option value={0}>{s.asyncClustersOff}</option>
+            <option value={GRAPPOLI_DAL_VERO}>{s.asyncClustersReal}</option>
+            <option value={GRAPPOLI_COMPRESSI}>{s.asyncClustersFast}</option>
+          </select>
+        </label>
+        <div />
         <Slider label={s.driveRate} value={freq} min={0} max={40} step={1} live={ist.drive.frequenza} nowLabel={s.now} onChange={setFreq} />
         <Slider label={s.driveIntensity} value={intens} min={0} max={1} step={0.05} digits={2} live={ist.drive.intensita} nowLabel={s.now} onChange={setIntens} />
       </div>
@@ -650,10 +704,13 @@ const AsyncTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; onAppl
           if (!tipo) return;
           const q2 = Math.min(quota2, 1 - quota);
           const insieme = tipo2 && tipo2 !== tipo && q2 > 0 ? [{ tipo: tipo2, quota: q2 }] : undefined;
-          onApply({ asincronia: { tipo, quota, grado, ...(insieme ? { insieme } : {}) }, drive: { frequenza: freq, intensita: intens } }, `${name(tipo)} ${Math.round(quota * 100)}%${insieme ? ` + ${name(insieme[0].tipo)} ${Math.round(q2 * 100)}%` : ''}`, 0);
+          // the RAMIC-I preset may carry a third type: keep it if the director did not change the second
+          const terza = ist.asincronia?.insieme?.[1] && insieme && ist.asincronia.insieme[0]?.tipo === insieme[0].tipo ? [ist.asincronia.insieme[1]] : [];
+          const tutte = insieme ? [...insieme, ...terza.filter((x) => x.tipo !== tipo && x.tipo !== insieme[0].tipo)] : undefined;
+          onApply({ asincronia: { tipo, quota, grado, ...(tutte ? { insieme: tutte } : {}), ...(grappoli > 0 ? { grappoli: { intervalloSec: grappoli } } : {}) }, drive: { frequenza: freq, intensita: intens } }, `${name(tipo)} ${Math.round(quota * 100)}%${insieme ? ` + ${name(insieme[0].tipo)} ${Math.round(q2 * 100)}%` : ''}${grappoli > 0 ? ` · ${s.asyncClusters.toLowerCase()}` : ''}`, 0);
         }} className="px-5 py-2 rounded-lg bg-amber-600 disabled:bg-slate-700 font-semibold">{s.apply}</button>
         <button data-testid="async-stop" onClick={() => { setTipo(null); onApply({ asincronia: null }, s.asyncStop, 0); }} className="px-4 py-2 rounded-lg bg-slate-700">{s.asyncStop}</button>
-        <span className="text-xs text-slate-300" data-testid="async-current">{ist.asincronia ? `● ${elencoAsincronie(ist.asincronia).map((x) => `${name(x.tipo)} ${Math.round(x.quota * 100)}%`).join(' + ')}` : ''}</span>
+        <span className="text-xs text-slate-300" data-testid="async-current">{ist.asincronia ? `● ${elencoAsincronie(ist.asincronia).map((x) => `${name(x.tipo)} ${Math.round(x.quota * 100)}%`).join(' + ')}${ist.asincronia.grappoli ? ` · ${s.asyncClusters.toLowerCase()} (${s.asyncClusterLevel} ${livelloGrappolo(orologio(ist), ist.seme, ist.asincronia.grappoli.intervalloSec) + 1}/4)` : ''}` : ''}</span>
       </div>
       {/* OVS 3.4: the patient coughs on the machine: Paw up to the high limit, alarm */}
       {ist.ambiente !== 'alto-flusso' && (
@@ -722,6 +779,9 @@ const MechanicsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; on
   const [resp, setResp] = useState(!!d.responsivo);
   const [leakOn, setLeakOn] = useState(typeof f.perditaMaschera === 'number');
   const [leak, setLeak] = useState(num(f.perditaMaschera, 20));
+  // OVS 3.11: artifacts from the 2026 review (fig. 2): cuff leak in invasive ventilation, vibrating exhalation valve
+  const [cuff, setCuff] = useState(num(f.perditaCuffia, 0));
+  const [valve, setValve] = useState(num(f.valvolaEspiratoria, 0));
   // A quadro: the patch is only the fields the picture touches, so the
   // director's other choices stay where they are.
   const toggle = (q: QuadroMeccanica) => {
@@ -734,7 +794,7 @@ const MechanicsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; on
     onApply(patch, `${tr(NOME_QUADRO[q])} ${on ? 'OFF' : 'ON'}`, 0);
   };
   const apply = () => onApply({
-    fisiologia: { oscillazioniCardiache: osc, pesBasale: pes, aperturaVie: aop, sforzoEspiratorio: freno, ...(ist.ambiente === 'niv' ? { perditaMaschera: leakOn ? leak : null } : {}) },
+    fisiologia: { oscillazioniCardiache: osc, pesBasale: pes, aperturaVie: aop, sforzoEspiratorio: freno, valvolaEspiratoria: valve, ...(ist.ambiente === 'niv' ? { perditaMaschera: leakOn ? leak : null } : {}), ...(ist.ambiente === 'invasiva' ? { perditaCuffia: cuff } : {}) },
     drive: { espirioAttivo: ea, variabilita: vari, responsivo: resp, forma: auto ? null : forma },
   }, s.tabMechanics, 0);
   return (
@@ -755,6 +815,8 @@ const MechanicsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; on
         <Slider label={s.expBrake} value={freno} min={0} max={1} step={0.05} digits={2} live={f.sforzoEspiratorio} nowLabel={s.now} onChange={setFreno} />
         <Slider label={s.activeExp} value={ea} min={0} max={1} step={0.05} digits={2} live={d.espirioAttivo ?? 0} nowLabel={s.now} onChange={setEa} />
         <Slider testId="sl-variability" label={s.variability} value={vari} min={0} max={1} step={0.05} digits={2} live={d.variabilita ?? 0} nowLabel={s.now} onChange={setVari} />
+        {ist.ambiente === 'invasiva' && <Slider testId="sl-cuff-leak" label={s.cuffLeak} value={cuff} min={0} max={30} step={1} unit="l/min" live={f.perditaCuffia ?? 0} nowLabel={s.now} onChange={setCuff} />}
+        {ist.ambiente !== 'alto-flusso' && <Slider testId="sl-valve" label={s.valveFlutter} value={valve} min={0} max={1} step={0.05} digits={2} live={f.valvolaEspiratoria ?? 0} nowLabel={s.now} onChange={setValve} />}
       </div>
       {ist.ambiente === 'niv' && (
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 items-end">
