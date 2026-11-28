@@ -2,7 +2,7 @@
 
 **A free, open-source simulator of ICU ventilator, anaesthesia machine and high-flow oxygen — with an instructor console that runs on your classroom's own network.**
 
-[Versione italiana](README.it.md) · Version 3.10.0 — 28 November 2026 · MIT licence
+[Versione italiana](README.it.md) · Version 3.11.0 — 28 November 2026 · MIT licence
 
 📄 **The paper:** [*Simulator development using natural language: clinician-led innovation through artificial intelligence*](https://doi.org/10.1186/s41077-026-00467-2), Advances in Simulation 2026. If you use Open Vent Sim in a course, a thesis or a paper, [please cite it](#11-how-to-cite).
 
@@ -68,9 +68,9 @@ Go to **[Releases](https://github.com/fedebarra/open-vent-sim/releases/latest)**
 
 | Your computer | File |
 |---|---|
-| Windows | `OpenVentSim-3.10.0-win-x64.exe` (installer) — or `OpenVentSim-3.10.0-portable.exe` (no install, just run it) |
-| Mac with Apple chip (M1, M2, M3, M4…) | `OpenVentSim-3.10.0-mac-arm64.dmg` |
-| Mac with Intel processor | `OpenVentSim-3.10.0-mac-x64.dmg` |
+| Windows | `OpenVentSim-3.11.0-win-x64.exe` (installer) — or `OpenVentSim-3.11.0-portable.exe` (no install, just run it) |
+| Mac with Apple chip (M1, M2, M3, M4…) | `OpenVentSim-3.11.0-mac-arm64.dmg` |
+| Mac with Intel processor | `OpenVentSim-3.11.0-mac-x64.dmg` |
 
 > If the `.dmg` won't open, download the `.zip` with the same name: double-click to extract, then drag **Open Vent Sim** into Applications.
 
@@ -260,6 +260,8 @@ The log survives closing and reopening the console.
 - **Two new artefacts.** A cuff leak in invasive ventilation (VTe below VTi, volume not returning to zero) and a vibrating exhalation valve.
 - **Teaching mode for asynchronies**, which only the instructor can switch on. Asynchronous breaths are coloured on the ventilator. With the traces frozen, tapping a coloured stretch explains what happened, how to recognise it and what to do. It is off by default, and it is not for simulations.
 - **Patient presets checked against RAMIC-I**: compliance, resistance, plateau and stress index stay within what is seen in intensive care.
+- **A simpler console**: a *Clean patient* button that resets everything in one click, the teaching options showing the ventilator's real state and logged, the burden and teaching flags on the ventilator list, and labels that say what changed.
+- **Traces that don't break off**: after a scale change the whole window is redrawn, so the volume curve no longer disappears halfway across the screen when breaths stack.
 
 ### 3.10.0 — 28 November 2026
 

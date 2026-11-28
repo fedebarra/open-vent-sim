@@ -85,6 +85,8 @@ await scene(vent, 'waves', 6000);
 // ---- 3.11: asynchronies from real patients (RAMIC-I), the index, and the teaching mode — filmed here, on the clean
 // patient in VC (no alarms), placed in section 03 by assemble.mjs
 await regia.getByTestId('tab-async').click();
+// what matters sits low on the console: bring the preset row to the middle of the frame
+await regia.getByTestId('async-preset-ramic').evaluate((e) => e.scrollIntoView({ block: 'center' }));
 await scene(regia, 'ramic-console', 4500, async () => { await regia.waitForTimeout(900); await regia.getByTestId('async-preset-ramic').click(); });
 await regia.getByTestId('opt-asinc-didattica').check();
 // a 30 s window shows several breaths; film when an asynchronous one is on screen
@@ -112,7 +114,9 @@ await vent.getByRole('button', { name: '10s' }).click();
 // the index needs whole minutes: let two go by, then open the advanced measures
 await vent.waitForTimeout(110000);
 await regia.getByTestId('async-advanced').locator('summary').click();
+await regia.getByTestId('async-index').evaluate((e) => e.scrollIntoView({ block: 'center' }));
 await scene(regia, 'async-index', 5000);
+await regia.evaluate(() => window.scrollTo(0, 0));
 await regia.getByTestId('patient-clean').click();
 await vent.waitForTimeout(3000);
 

@@ -2,7 +2,7 @@
 
 **Simulatore gratuito e open-source di ventilatore, macchina d'anestesia e alti flussi — con la regia dell'istruttore sulla rete della tua aula.**
 
-[English version](README.md) · Versione 3.10.0 — 28 novembre 2026 · Licenza MIT
+[English version](README.md) · Versione 3.11.0 — 28 novembre 2026 · Licenza MIT
 
 📄 **L'articolo:** [*Simulator development using natural language: clinician-led innovation through artificial intelligence*](https://doi.org/10.1186/s41077-026-00467-2), Advances in Simulation 2026. Se usi Open Vent Sim in un corso, una tesi o un lavoro, [citalo così](#11-come-citare).
 
@@ -68,9 +68,9 @@ Vai alla pagina **[Releases](https://github.com/fedebarra/open-vent-sim/releases
 
 | Il tuo computer | File da scaricare |
 |---|---|
-| Windows | `OpenVentSim-3.10.0-win-x64.exe` (installazione) — oppure `OpenVentSim-3.10.0-portable.exe` (senza installare, si apre e basta) |
-| Mac con chip Apple (M1, M2, M3, M4…) | `OpenVentSim-3.10.0-mac-arm64.dmg` |
-| Mac con processore Intel | `OpenVentSim-3.10.0-mac-x64.dmg` |
+| Windows | `OpenVentSim-3.11.0-win-x64.exe` (installazione) — oppure `OpenVentSim-3.11.0-portable.exe` (senza installare, si apre e basta) |
+| Mac con chip Apple (M1, M2, M3, M4…) | `OpenVentSim-3.11.0-mac-arm64.dmg` |
+| Mac con processore Intel | `OpenVentSim-3.11.0-mac-x64.dmg` |
 
 > Se il `.dmg` non si apre, scarica il `.zip` con lo stesso nome: doppio clic per estrarlo, poi trascina **Open Vent Sim** in Applicazioni.
 
@@ -260,6 +260,8 @@ Il registro resta salvato anche se chiudi e riapri la regia.
 - **Due artefatti nuovi.** La perdita alla cuffia in invasiva (VTe sotto il VTi, il volume che non torna a zero) e la valvola espiratoria che vibra.
 - **Modalità didattica delle asincronie**, che può accendere solo la regia. Gli atti asincroni si colorano sul ventilatore. A curve congelate, toccando un tratto colorato si legge cosa è successo, come si riconosce e cosa si fa. È spenta di serie e non va usata nelle simulazioni.
 - **Preset del paziente controllati su RAMIC-I**: compliance, resistenza, plateau e stress index restano dentro quello che si vede in terapia intensiva.
+- **Una regia più semplice**: il pulsante *Paziente pulito* che rimette tutto in un clic, le opzioni didattiche che mostrano lo stato vero del ventilatore e finiscono nel registro, il carico e la didattica segnalati nell'elenco dei ventilatori, e messaggi che dicono che cosa è cambiato.
+- **Curve che non si interrompono**: dopo un cambio di scala si ridisegna tutta la finestra, e la curva del volume non sparisce più a metà schermo quando gli atti si impilano.
 
 ### 3.10.0 — 28 novembre 2026
 

@@ -51,9 +51,9 @@ await vent.getByRole('button', { name: '30s' }).click(); await vent.waitForTimeo
 for (let i = 0; i < 30; i++) { await vent.locator('.simvent__congela').click(); await vent.waitForTimeout(500); if (await vent.getByTestId('zona-asincronia').count()) break; await vent.locator('.simvent__congela').click(); await vent.waitForTimeout(4000); }
 await vent.getByTestId('zona-asincronia').last().click(); await shot(vent, '28-teaching-explain');
 await vent.locator('.simvent__congela').click();
-await regia.waitForTimeout(110000); await regia.getByTestId('async-advanced').locator('summary').click(); await shot(regia, '29-regia-async-index');
+await regia.waitForTimeout(110000); await regia.getByTestId('async-advanced').locator('summary').click(); await regia.getByTestId('async-index').evaluate((e) => e.scrollIntoView({ block: 'center' })); await shot(regia, '29-regia-async-index'); await regia.evaluate(() => window.scrollTo(0, 0));
+// «Paziente pulito» also turns the teaching traces off: the Palv view goes with them
 await regia.getByTestId('patient-clean').click(); await vent.waitForTimeout(3000);
-await vent.getByTestId('vista-palv').click();
 await regia.getByTestId('tab-lung').click(); await shot(regia, '13-regia-lung');
 await regia.getByTestId('tab-machine').click(); await regia.getByTestId('param-peep').fill('8'); await regia.getByTestId('param-send-peep').click(); await shot(regia, '14-regia-machine');
 await regia.getByTestId('tab-events').click(); await regia.getByTestId('event-add-bronchospasm').click(); await regia.getByTestId('event-add-desat').click(); await regia.getByTestId('event-add-normal').click(); await shot(regia, '15-regia-events');
