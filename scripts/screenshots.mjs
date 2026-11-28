@@ -47,7 +47,8 @@ await vent.getByTestId('vista-curve').click(); await vent.getByTestId('vista-pal
 // 3.11: asynchronies as in RAMIC-I, the teaching mode on the learner's screen, the asynchrony index on the console
 await vent.getByTestId('vista-palv').click();
 await regia.getByTestId('tab-async').click(); await regia.getByTestId('async-preset-ramic').click(); await regia.getByTestId('opt-asinc-didattica').check();
-await vent.waitForTimeout(14000); await vent.locator('.simvent__congela').click(); await vent.waitForTimeout(600);
+await vent.getByRole('button', { name: '30s' }).click(); await vent.waitForTimeout(20000);
+for (let i = 0; i < 30; i++) { await vent.locator('.simvent__congela').click(); await vent.waitForTimeout(500); if (await vent.getByTestId('zona-asincronia').count()) break; await vent.locator('.simvent__congela').click(); await vent.waitForTimeout(4000); }
 await vent.getByTestId('zona-asincronia').last().click(); await shot(vent, '28-teaching-explain');
 await vent.locator('.simvent__congela').click();
 await regia.waitForTimeout(110000); await regia.getByTestId('async-advanced').locator('summary').click(); await shot(regia, '29-regia-async-index');

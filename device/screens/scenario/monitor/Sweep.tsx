@@ -530,7 +530,23 @@ export function Sweep({
      * dove non toglie niente a nessuno. Qui solo allargare: la scala nuova è
      * quella del giro, ma non più stretta di quella che c'era su nessun lato.
      */
-    const allarga = (channel: SweepChannel): boolean => {
+    /**
+     * Dopo un cambio di scala la tela della corsia è pulita: si ridisegna **tutta la finestra** con la scala nuova,
+     * dal pennello indietro di un giro (mai prima dell'origine). Le curve sono funzioni del tempo, quindi è la stessa
+     * traccia. Senza, la parte della spazzata prima restava vuota fino al giro dopo — sul volume, che cambia scala
+     * quando gli atti si impilano, la curva si interrompeva a metà schermo. Il ridisegno non conta per la scala del
+     * giro (`visti` resta com'era).
+     */
+    const ridisegna = (channel: SweepChannel, now: number) => {
+      const sec = channel.seconds ?? secondiComuni
+      const da = Math.max(origine.current ?? now, now - sec * (1 - GAP))
+      const visto = visti.current.get(channel.key)
+      paint(channel, da, now, da)
+      if (visto) visti.current.set(channel.key, visto)
+      else visti.current.delete(channel.key)
+    }
+
+    const allarga = (channel: SweepChannel, now: number): boolean => {
       const prima = scalaDi(channel)
       const voluta = channel.scalaAlGiro!(visti.current.get(channel.key) ?? null, prima)
       const nuova: [number, number] = [Math.min(prima[0], voluta[0]), Math.max(prima[1], voluta[1])]
@@ -538,6 +554,7 @@ export function Sweep({
       tenute.current.set(channel.key, nuova)
       const tela = canvases.current.get(channel.key)
       tela?.getContext('2d')?.clearRect(0, 0, tela.width, tela.height)
+      ridisegna(channel, now)
       return true
     }
 
@@ -585,11 +602,11 @@ export function Sweep({
             tenute.current.set(channel.key, nuova)
             const tela = canvases.current.get(channel.key)
             tela?.getContext('2d')?.clearRect(0, 0, tela.width, tela.height)
+            ridisegna(channel, now)
             cambiata = true
-          }
-          if (paint(channel, tGiro, now, tGiro)) cambiata = allarga(channel) || cambiata
+          } else if (paint(channel, tGiro, now, tGiro)) cambiata = allarga(channel, now) || cambiata
         } else if (paint(channel, from, now, last ?? from) && channel.scalaAlGiro) {
-          cambiata = allarga(channel) || cambiata
+          cambiata = allarga(channel, now) || cambiata
         }
         drawn.current.set(channel.key, now)
       }
