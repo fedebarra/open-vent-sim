@@ -25,9 +25,14 @@ test('teaching mode: asynchronies highlighted, and explained on the frozen trace
 
   // off by default: no badge, no zones
   await expect(vent.getByTestId('badge-didattica')).toHaveCount(0);
-  await regia.getByTestId('tab-machine').click();
   await regia.getByTestId('opt-asinc-didattica').check();
   await expect(vent.getByTestId('badge-didattica')).toBeVisible();
+  // the console shows the truth: a pill on the ventilator, the log line, and the box still ticked after a tab change
+  await expect(regia.locator('[data-testid^="pill-teaching-"]')).toBeVisible();
+  await expect(regia.getByTestId('regia-log')).toContainText('Asincronie evidenziate');
+  await regia.getByTestId('tab-machine').click();
+  await regia.getByTestId('tab-async').click();
+  await expect(regia.getByTestId('opt-asinc-didattica')).toBeChecked();
 
   // after a few breaths, freeze: the coloured stretches become tappable and explain themselves
   await vent.waitForTimeout(12000);
@@ -42,6 +47,7 @@ test('teaching mode: asynchronies highlighted, and explained on the frozen trace
 
   // the director turns it off: gone
   await regia.getByTestId('opt-asinc-didattica').uncheck();
+  await expect(regia.locator('[data-testid^="pill-teaching-"]')).toHaveCount(0);
   await expect(vent.getByTestId('badge-didattica')).toHaveCount(0);
   await expect(vent.getByTestId('zona-asincronia')).toHaveCount(0);
   expect(errors).toEqual([]);

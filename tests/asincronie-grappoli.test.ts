@@ -45,6 +45,15 @@ describe('la catena dei grappoli', () => {
     expect(Array.from({ length: 300 }, (_, k) => livelloGrappolo(k * 60, 4, 60))).not.toEqual(a);
   });
 
+  it('con `dal` la catena parte da lì, nel grappolo: chi applica le asincronie le vede subito', () => {
+    for (const seme of [1, 2, 3, 4, 5]) {
+      expect(livelloGrappolo(500, seme, 600, 500)).toBe(3);
+      expect(livelloGrappolo(599, seme, 600, 500)).toBe(3);
+      expect(livelloGrappolo(100, seme, 600, 500)).toBe(3); // prima di `dal`, il primo
+    }
+    expect(pesoGrappolo(1000, { tipo: 'reverse-trigger', quota: 0.2, grappoli: { intervalloSec: 600, dal: 1000 } }, 9)).toBe(1);
+  });
+
   it('senza grappoli la quota non cambia', () => {
     expect(pesoGrappolo(1234, { tipo: 'reverse-trigger', quota: 0.5 }, 1)).toBe(1);
     expect(pesoGrappolo(1234, null, 1)).toBe(1);

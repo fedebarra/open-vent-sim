@@ -1841,7 +1841,7 @@ function chiaveBase(stato: StatoVentilatore): string {
     d.variabilita ?? 0,
     d.espirioAttivo ?? 0,
     elencoAsincronie(a).map((x) => `${x.tipo}:${x.quota}:${x.grado ?? 1}`).join(',') || '-',
-    a?.grappoli?.intervalloSec ?? '-',
+    a?.grappoli ? `${a.grappoli.intervalloSec}@${a.grappoli.dal ?? '-'}` : '-',
     stato.seme,
     stato.sfasamentoSpontaneo ?? 0,
     stato.origineMacchina ?? 0,

@@ -189,6 +189,13 @@ export interface ImpostazioniAsincronia {
 /** Il ritmo dei grappoli: quanto dura un intervallo della catena, in secondi. */
 export interface ImpostazioniGrappoli {
   intervalloSec: number
+  /**
+   * Da quando, nel tempo del ventilatore (facoltativo): la catena parte da lì,
+   * nel grappolo — chi applica le asincronie le vuole vedere subito, e poi le
+   * vede andare e venire. Assente: la catena parte dall'accensione, da un
+   * livello qualunque.
+   */
+  dal?: number
 }
 
 /** L'intervallo di RAMIC-I: dieci minuti, i grappoli come al letto. */
@@ -286,25 +293,32 @@ function scegli(u: number, p: readonly number[]): number {
   return p.length - 1
 }
 
-/** Il livello di asincronia dell'intervallo in cui cade `tSec`: 0 il più tranquillo, 3 il grappolo. */
-export function livelloGrappolo(tSec: number, seme: number, intervalloSec: number): number {
+/**
+ * Il livello di asincronia dell'intervallo in cui cade `tSec`: 0 il più tranquillo, 3 il grappolo. Con `dal` la
+ * catena parte da lì, nel grappolo; senza, dall'accensione, da un livello qualunque.
+ */
+export function livelloGrappolo(tSec: number, seme: number, intervalloSec: number, dal?: number): number {
   const passo = Math.max(1, intervalloSec)
-  const k = Math.max(0, Math.floor(tSec / passo))
-  const chiave = `${seme}|${passo}`
+  const zero = dal ?? 0
+  const k = Math.max(0, Math.floor((tSec - zero) / passo))
+  const chiave = `${seme}|${passo}|${dal ?? '-'}`
   let livelli = CATENE_GRAPPOLI.get(chiave)
   if (!livelli) {
-    livelli = [scegli(estrazione(seme + 41, 0), RAMIC_STAZIONARIA)]
+    livelli = [dal !== undefined ? 3 : scegli(estrazione(seme + 41, 0), RAMIC_STAZIONARIA)]
     CATENE_GRAPPOLI.set(chiave, livelli)
   }
   while (livelli.length <= k) livelli.push(scegli(estrazione(seme + 41, livelli.length), RAMIC_PASSAGGI[livelli[livelli.length - 1]]))
   return livelli[k]
 }
 
+/** I nomi dei livelli, per chi conduce. */
+export const NOMI_LIVELLI = ['calmo', 'basso', 'medio', 'grappolo'] as const
+
 /** Quanto della quota vale a `tSec`: uno senza grappoli, il peso del livello con. */
 export function pesoGrappolo(tSec: number, impostazioni: ImpostazioniAsincronia | null | undefined, seme: number): number {
   const g = impostazioni?.grappoli
   if (!g || !(g.intervalloSec > 0)) return 1
-  return RAMIC_PESI[livelloGrappolo(tSec, seme, g.intervalloSec)]
+  return RAMIC_PESI[livelloGrappolo(tSec, seme, g.intervalloSec, g.dal)]
 }
 
 /**
