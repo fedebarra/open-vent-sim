@@ -93,7 +93,7 @@ import {
   type Agente,
   type Consumabile,
 } from './gas'
-import { creaOnde, nelTrigger, puntoOnda, seguiRegolazione, statoAllIstante, type Transizione } from './onde'
+import { creaOnde, nelTrigger, puntoOnda, SEGUITO_VUOTO, seguiStato, statoAllIstante, type Seguito } from './onde'
 // OVS 3.1: loop e pressioni alveolare/muscolare
 import { Loop } from './Loop'
 import { Eit } from './VistaEit'
@@ -443,15 +443,13 @@ export function Ventilatore({
   // chiude sopra lo stato, e ricrearla ad ogni render azzererebbe la memoria di
   // un istante che le tiene allineate fra loro.
   // ## Fino all'atto dopo, le curve di prima (`seguiRegolazione` in `onde.ts`)
-  const ultimoStato = useRef<StatoVentilatore | null>(null)
-  const transizioneRef = useRef<Transizione | null>(null)
-  const transizione = useMemo(() => {
-    const prima = ultimoStato.current
-    ultimoStato.current = stato
-    return seguiRegolazione(prima, stato, transizioneRef.current, clockRef.current())
+  // e la storia per chi rilegge il passato (`ricordaStato`)
+  const seguitoRef = useRef<Seguito>(SEGUITO_VUOTO)
+  const { transizione, storia: storiaStati } = useMemo(() => {
+    seguitoRef.current = seguiStato(seguitoRef.current, stato, clockRef.current())
+    return seguitoRef.current
   }, [stato])
-  transizioneRef.current = transizione
-  const statoAl = useCallback((tt: number) => statoAllIstante(tt, stato, transizione), [transizione, stato])
+  const statoAl = useCallback((tt: number) => statoAllIstante(tt, stato, transizione, storiaStati), [transizione, stato, storiaStati])
   const ondeNuove = useMemo(() => creaOnde(stato), [stato])
   const ondeVecchie = useMemo(() => (transizione ? creaOnde(transizione.vecchio) : null), [transizione])
   const onde = useMemo(() => {

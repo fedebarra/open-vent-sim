@@ -200,8 +200,53 @@ export function seguiRegolazione(
   return inCorso && inCorso.fino > adesso && inCorso.fino === o ? inCorso : null
 }
 
-export function statoAllIstante(t: number, ora: StatoVentilatore, transizione: Transizione | null): StatoVentilatore {
-  return transizione && t < transizione.fino ? transizione.vecchio : ora
+/** Un tratto della storia della macchina: da `o` (la sua `origineMacchina`) in poi, lo stato `s`. */
+export type Tratto = { o: number; s: StatoVentilatore }
+
+/**
+ * ## La storia: gli stati con cui la macchina ha dato gli atti
+ *
+ * La transizione vale fino all'atto dopo e al battito successivo si scorda lo
+ * stato di prima; chi rilegge il passato — i loop, coi tre atti prima di
+ * quello in corso, il cursore sulle curve congelate — lo ritrova qui. Si
+ * chiama a ogni stato nuovo, con quello di prima: per ogni origine già
+ * cominciata tiene l'ultimo stato visto. Uno stato la cui origine è ancora da
+ * venire si ricorda quando arriva.
+ */
+export function ricordaStato(storia: Tratto[], s: StatoVentilatore, adesso: number): Tratto[] {
+  const o = s.origineMacchina ?? 0
+  if (o > adesso) return storia
+  const ultimo = storia[storia.length - 1]
+  if (ultimo && ultimo.o === o) return ultimo.s === s ? storia : [...storia.slice(0, -1), { o, s }]
+  return [...storia.filter((x) => x.o < o), { o, s }].slice(-8)
+}
+
+/** Quello che chi disegna si porta da uno stato all'altro: la transizione in corso e la storia. */
+export interface Seguito {
+  stato: StatoVentilatore | null
+  transizione: Transizione | null
+  storia: Tratto[]
+}
+
+export const SEGUITO_VUOTO: Seguito = { stato: null, transizione: null, storia: [] }
+
+/** A ogni stato nuovo: la storia, con quello di prima, e la transizione (`seguiRegolazione`). */
+export function seguiStato(prima: Seguito, stato: StatoVentilatore, adesso: number): Seguito {
+  const conPrima = prima.stato ? ricordaStato(prima.storia, prima.stato, adesso) : prima.storia
+  return {
+    stato,
+    transizione: seguiRegolazione(prima.stato, stato, prima.transizione, adesso),
+    storia: ricordaStato(conPrima, stato, adesso),
+  }
+}
+
+export function statoAllIstante(t: number, ora: StatoVentilatore, transizione: Transizione | null, storia: Tratto[] = []): StatoVentilatore {
+  const vecchio = transizione?.vecchio
+  if (transizione && vecchio && t < transizione.fino && t >= (vecchio.origineMacchina ?? 0)) return vecchio
+  if (t >= (ora.origineMacchina ?? 0)) return ora
+  let s: StatoVentilatore | undefined
+  for (const x of storia) if (x.o <= t) s = x.s
+  return s ?? vecchio ?? ora
 }
 
 export function creaOnde(stato: StatoVentilatore): {
