@@ -6,7 +6,7 @@
 
 📄 **L'articolo:** [*Simulator development using natural language: clinician-led innovation through artificial intelligence*](https://doi.org/10.1186/s41077-026-00467-2), Advances in Simulation 2026. Se usi Open Vent Sim in un corso, una tesi o un lavoro, [citalo così](#11-come-citare).
 
-<p align="center"><a href="https://fedebarra.github.io/open-vent-sim/video.html"><img src="docs/media/readme-preview.gif" width="760" alt="Open Vent Sim in due minuti: le tre macchine, la regia, le asincronie dal vero e la modalità didattica, l'assistenza neurale, la NIV, l'alto flusso, la guida passo passo"></a><br><b><a href="https://fedebarra.github.io/open-vent-sim/video.html">▶ Guarda il video di due minuti</a></b> (in inglese)</p>
+<p align="center"><a href="https://fedebarra.github.io/open-vent-sim/video.html"><img src="docs/media/readme-preview-3.11.gif" width="760" alt="Open Vent Sim in due minuti: le tre macchine, la regia, le asincronie dal vero e la modalità didattica, l'assistenza neurale, la NIV, l'alto flusso, la guida passo passo"></a><br><b><a href="https://fedebarra.github.io/open-vent-sim/video.html">▶ Guarda il video di due minuti</a></b> (in inglese)</p>
 
 > ⚠️ **Solo per la didattica.** Non è un dispositivo medico e non va mai usato per decisioni cliniche.
 
