@@ -308,33 +308,49 @@ export function pesoGrappolo(tSec: number, impostazioni: ImpostazioniAsincronia 
 }
 
 /**
- * Le asincronie come le ha la modalità, in RAMIC-I: quali tipi e in che parte
- * dell'indice dentro un grappolo (27,7% in tutto). In volume controllato è il
- * reverse triggering — da solo o con l'impilamento degli atti — con gli sforzi
- * inefficaci; in pressione di supporto il ciclaggio precoce, gli sforzi
- * inefficaci e il doppio trigger. Il reverse triggering con impilamento qui è
- * il reverse triggering: è il motore che lo fa impilare quando lo sforzo dura
- * oltre il Ti. A grappoli dal vero. Null dove RAMIC-I non dice abbastanza (CPAP:
- * quasi nessuna asincronia; NEURO, PAV, anestesia: non ci sono).
+ * Le asincronie come le ha la modalità, in RAMIC-I: quali tipi, in che
+ * proporzione, e quante dentro un grappolo (l'indice medio del livello più
+ * alto è 27,7%). In volume controllato è il reverse triggering — da solo o con
+ * l'impilamento degli atti — con gli sforzi inefficaci e un po' di doppio
+ * trigger; in pressione di supporto il ciclaggio precoce e gli sforzi
+ * inefficaci. Il reverse triggering con impilamento qui è il reverse
+ * triggering: è il motore che lo fa impilare quando lo sforzo dura oltre il Ti.
+ *
+ * Le quote sono **tarate sul disegnato**, non copiate: le asincronie si
+ * contendono gli atti, un doppio ciclo sposta la griglia e un reverse trigger
+ * che cade in espirazione non si vede, e l'indice conta solo quello che si vede
+ * (`asincronieNelTempo`). Con queste quote, dentro un grappolo, l'indice
+ * disegnato è 25–28% in tutte le modalità, e i tipi stanno nelle proporzioni di
+ * RAMIC-I (in VCV 55/38/7 contro 54/33/9). Il paziente delle controllate è
+ * quello sedato senza un drive suo, dove il reverse triggering è di casa: gli
+ * sforzi li mette il motore. A grappoli dal vero. Null dove RAMIC-I non dice
+ * abbastanza (CPAP: quasi nessuna asincronia; NEURO, PAV, anestesia: non ci sono).
  */
 export function presetRamic(modalita: string): { asincronia: ImpostazioniAsincronia; drive: Drive } | null {
   const grappoli = { intervalloSec: GRAPPOLI_DAL_VERO }
-  if (modalita === 'VC' || modalita === 'PRVC' || modalita === 'SIMV')
+  const sedato: Drive = { frequenza: 0, intensita: 0.45 }
+  if (modalita === 'VC' || modalita === 'PRVC')
     return {
       // tipi in VCV: RT 30% + RTBS 24%, IE 33%, DT 9%
-      asincronia: { tipo: 'reverse-trigger', quota: 0.15, insieme: [{ tipo: 'sforzo-inefficace', quota: 0.09 }, { tipo: 'doppio-ciclo', quota: 0.03 }], grappoli },
-      drive: { frequenza: 14, intensita: 0.45 },
+      asincronia: { tipo: 'reverse-trigger', quota: 0.19, insieme: [{ tipo: 'sforzo-inefficace', quota: 0.09 }, { tipo: 'doppio-ciclo', quota: 0.02 }], grappoli },
+      drive: sedato,
+    }
+  if (modalita === 'SIMV')
+    return {
+      // come in VCV, senza il doppio ciclo che in SIMV il motore non fa (`asincroniaPossibile`)
+      asincronia: { tipo: 'reverse-trigger', quota: 0.165, insieme: [{ tipo: 'sforzo-inefficace', quota: 0.095 }], grappoli },
+      drive: sedato,
     }
   if (modalita === 'PC')
     return {
       // tipi in PCV: IE 50%, RT 9% + RTBS 20%, DT 17%
-      asincronia: { tipo: 'sforzo-inefficace', quota: 0.14, insieme: [{ tipo: 'reverse-trigger', quota: 0.08 }, { tipo: 'doppio-ciclo', quota: 0.05 }], grappoli },
-      drive: { frequenza: 16, intensita: 0.45 },
+      asincronia: { tipo: 'sforzo-inefficace', quota: 0.165, insieme: [{ tipo: 'reverse-trigger', quota: 0.075 }, { tipo: 'doppio-ciclo', quota: 0.06 }], grappoli },
+      drive: sedato,
     }
   if (modalita === 'PS')
     return {
-      // tipi in PSV: SC 41%, IE 32%, DT 25%
-      asincronia: { tipo: 'ciclaggio-precoce', quota: 0.11, insieme: [{ tipo: 'sforzo-inefficace', quota: 0.09 }, { tipo: 'doppio-ciclo', quota: 0.07 }], grappoli },
+      // tipi in PSV: SC 41%, IE 32%, DT 25% — il doppio trigger in PS il motore non lo fa: le stesse proporzioni sul resto
+      asincronia: { tipo: 'ciclaggio-precoce', quota: 0.21, insieme: [{ tipo: 'sforzo-inefficace', quota: 0.14 }], grappoli },
       drive: { frequenza: 20, intensita: 0.5 },
     }
   return null
@@ -410,6 +426,30 @@ export function caricoSostenuto(minuti: MinutoAsincronie[] | undefined, tSec: nu
     if (ev / (x.atti + (x.eventi['sforzo-inefficace'] ?? 0)) <= SOGLIA_INDICE) return false
   }
   return true
+}
+
+/**
+ * Se un'asincronia **si vede** in questa modalità. Il motore la mette dove può,
+ * ma non tutte hanno senso dappertutto: il doppio ciclo nasce da un Ti della
+ * macchina più corto dello sforzo, e nelle modalità che seguono il paziente
+ * (PS, CPAP, PAV, NEURO) non c'è; il reverse triggering lo innesca
+ * un'insufflazione della macchina, solo nelle controllate; la fame di flusso è
+ * del flusso fisso del volume; in CPAP non c'è un trigger da mancare né un atto
+ * da far partire. La regia propone solo quelle che si vedono, e l'indice conta
+ * solo quelle disegnate (`asincronieNelTempo`).
+ */
+export function asincroniaPossibile(tipo: TipoAsincronia, modalita: string): boolean {
+  if (modalita === 'CPAP') return false
+  switch (tipo) {
+    case 'doppio-ciclo':
+      return modalita === 'VC' || modalita === 'PC' || modalita === 'PRVC'
+    case 'reverse-trigger':
+      return modalita === 'VC' || modalita === 'PC' || modalita === 'PRVC' || modalita === 'SIMV'
+    case 'fame-di-flusso':
+      return modalita === 'VC' || modalita === 'SIMV'
+    default:
+      return true
+  }
 }
 
 /** Da «sei eventi al minuto» alla quota, che è quello che il motore usa. */

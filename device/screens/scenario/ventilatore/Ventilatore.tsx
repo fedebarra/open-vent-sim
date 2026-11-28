@@ -237,6 +237,11 @@ export interface VentilatoreProps {
   asincronieDidattiche?: boolean
 }
 
+/** Dove sta l'istante `t` sulla spazzata: ((t − origine) mod finestra) / finestra, come il pennello di `Sweep`. */
+function frazioneSweep(t: number, origine: number, finestra: number): number {
+  return ((((t - origine) % finestra) + finestra) % finestra) / finestra
+}
+
 export function Ventilatore({
   stato,
   attiManuali = null,
@@ -361,7 +366,7 @@ export function Ventilatore({
     const rect = e.currentTarget.getBoundingClientRect()
     const f = (e.clientX - rect.left - CORNICE_CORSIA - COLONNA_SCALA) / (rect.width - CORNICE_CORSIA * 2 - COLONNA_SCALA)
     if (f < 0 || f > 1) return
-    setCursore(tempoDalTocco(f, congelato, velocita))
+    setCursore(tempoDalTocco(f, congelato, velocita, origineSweep.current))
   }
 
   const ctx: ContestoVista = {
@@ -751,6 +756,8 @@ export function Ventilatore({
       .map(conScala)
       .map((c) => (asincronieDidattiche && (c.key === 'paw' || c.key === 'flusso' || c.key === 'volume') ? { ...c, colora } : c))
   }, [corsie, asincronieDidattiche, statoAl])
+  // L'origine della spazzata di questo schermo (`Sweep`): il cursore e le zone mettono il tempo dove il pennello
+  const origineSweep = useRef<number | null>(null)
   // a curve congelate, i tratti asincroni da toccare
   const [spiegazione, setSpiegazione] = useState<TipoAsincronia | null>(null)
   // a curve ferme le zone non cambiano: si calcolano al congelamento, non a ogni stato nuovo del battito
@@ -1013,14 +1020,18 @@ export function Ventilatore({
                 channels={corsieConScala}
                 clock={clockQuadro}
                 seconds={velocita}
+                onOrigine={(o: number) => (origineSweep.current = o)}
               />
               {zoneFerme.flatMap((z, i) => {
                 // la spazzata mette l'istante `t` a (t mod finestra) / finestra; una zona sul bordo si spezza in due
                 const pezzi: [number, number][] = []
-                const a = Math.max(z.inizio, congelato! - velocita, 0)
+                // mai prima dell'origine di questo schermo: lì la tela è vuota
+                const o = origineSweep.current ?? 0
+                const a = Math.max(z.inizio, congelato! - velocita, 0, o)
                 const b = Math.min(z.fine, congelato!)
-                const fa = (a % velocita) / velocita
-                const fb = (b % velocita) / velocita
+                if (b <= a) return []
+                const fa = frazioneSweep(a, o, velocita)
+                const fb = frazioneSweep(b, o, velocita)
                 if (fb >= fa) pezzi.push([fa, fb])
                 else pezzi.push([fa, 1], [0, fb])
                 const largo = `(100% - ${CORNICE_CORSIA * 2 + COLONNA_SCALA}px)`
@@ -1064,7 +1075,7 @@ export function Ventilatore({
                 <span
                   className="simvent__cursore"
                   style={{
-                    left: `calc(${((cursore % velocita) / velocita).toFixed(4)} * (100% - ${
+                    left: `calc(${frazioneSweep(cursore, origineSweep.current ?? 0, velocita).toFixed(4)} * (100% - ${
                       CORNICE_CORSIA * 2 + COLONNA_SCALA
                     }px) + ${CORNICE_CORSIA + COLONNA_SCALA}px)`,
                   }}

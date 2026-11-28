@@ -43,6 +43,7 @@ import { estrazione, rumore } from './caso'
 import {
   PMUSC_MASSIMA,
   asincroniaDellAtto,
+  asincroniaPossibile,
   pesoGrappolo,
   driveEfficace,
   durataSforzoSec,
@@ -1143,6 +1144,9 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
   let flussoPicco = 0
   let volumeErogato = 0
   let vDisplay = 0
+  // il gas perso alla cuffia nell'atto in corso, in inspirazione e in espirazione
+  let cuffiaInsp = 0
+  let cuffiaEsp = 0
   let prossimoMandatorio = controllata ? p.origine + Math.ceil((t0 - p.origine) / p.Ttot) * p.Ttot : t0 + p.Ttot
   let ultimoAtto = Number.NEGATIVE_INFINITY
   let attoCorrente: AttoMotore | null = null
@@ -1305,7 +1309,10 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         // Il volume mostrato riparte da zero a ogni atto — salvo che l'atto
         // prima non sia uscito nemmeno per metà: è il **breath stacking**, e la
         // curva deve salire sopra il corrente impostato, come sul monitor vero.
-        if (!attoCorrente || attoCorrente.vte >= attoCorrente.vti * 0.5) vDisplay = 0
+        // (sui volumi del polmone: il gas perso alla cuffia non è un atto che non è uscito)
+        if (!attoCorrente || attoCorrente.vte + cuffiaEsp >= (attoCorrente.vti - cuffiaInsp) * 0.5) vDisplay = 0
+        cuffiaInsp = 0
+        cuffiaEsp = 0
         if (attoCorrente) {
           chiudiAtto(attoCorrente, palvSenza, p, ...doveChiude(attoCorrente.fine, chiudendo))
           // La maschera staccata: l'atto appena finito ha perso quasi tutto.
@@ -1549,7 +1556,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     // In volume controllato la macchina dà il suo flusso e la cuffia se ne
     // prende una parte: al polmone arriva meno. In pressione la macchina tiene
     // la pressione e copre la perdita: il polmone non se ne accorge.
-    const qCuffia = p.perditaCuffia > 0 ? p.perditaCuffia * Math.sqrt(Math.max(0, paw)) : 0
+    const qCuffia = p.perditaCuffia > 0 && fase !== 1 ? p.perditaCuffia * Math.sqrt(Math.max(0, paw)) : 0
     if (qCuffia > 0 && fase === 0 && tipoAtto === 'volume') {
       Q = Math.max(0, Q - qCuffia)
       paw = palv + R * Q
@@ -1558,10 +1565,11 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     //
     // In espirazione la valvola non tiene ferma la PEEP: la Paw oscilla di un
     // paio di cmH₂O a sei-otto colpi al secondo, e il flusso con lei.
-    if (p.valvola > 0 && fase === 2 && !inPausa) {
-      paw += p.valvola * Math.sin(2 * Math.PI * 7 * t + 0.6 * rumore(stato.seme + 53, t, 0.7))
-      Q = (paw - palv) / R
-    }
+    // È un artefatto della misura, non del paziente: la valvola vibra fra il sensore e la PEEP, il polmone non lo
+    // sente (la PEEP totale e la limitazione al flusso restano quelle), e il trigger della macchina filtra le
+    // oscillazioni così veloci. Si vede su Paw e flusso, e basta.
+    let vibra = 0
+    if (p.valvola > 0 && fase === 2 && !inPausa) vibra = p.valvola * Math.sin(2 * Math.PI * 7 * t + 0.6 * rumore(stato.seme + 53, t, 0.7))
     pawPrima = paw
 
     // La perdita: il gas che esce dal bordo della maschera, e il pezzo che la
@@ -1571,7 +1579,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     // Le oscillazioni cardiache arrivano al flusso e alla pressione.
     // la perdita alla cuffia si vede: il sensore della macchina conta anche il gas che esce dalla cuffia, e in
     // espirazione quello non torna alla valvola. La curva del volume non torna a zero
-    const flussoLmin = (Q + residuo + qCuffia) * 60 + osc
+    const flussoLmin = (Q + residuo + qCuffia + vibra / R) * 60 + osc
     // ## Avanza
     const dV = Q * 1000 * PASSO
     V += dV
@@ -1582,6 +1590,8 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     if (modalita === 'CPAP' && !inPausa) {
       if (flussoPrima <= 0 && Q > 0) {
         vDisplay = Math.max(0, dV)
+        cuffiaInsp = 0
+        cuffiaEsp = 0
         if (attoCorrente) {
           chiudiAtto(attoCorrente, palvSenza, p, ...doveChiude(attoCorrente.fine, chiudendo))
           if (p.flussoPausa > 0 && p.perdita > 0) {
@@ -1599,8 +1609,14 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
       else if (!dalBordo) attoCorrente.vte -= dV
       // la cuffia: il VTi della macchina comprende quello che esce, il VTe perde quello che non torna
       if (qCuffia > 0) {
-        if (fase === 0) attoCorrente.vti += qCuffia * 1000 * PASSO
-        else attoCorrente.vte = Math.max(0, attoCorrente.vte - qCuffia * 1000 * PASSO)
+        if (fase === 0) {
+          attoCorrente.vti += qCuffia * 1000 * PASSO
+          cuffiaInsp += qCuffia * 1000 * PASSO
+        } else if (fase === 2) {
+          const via = Math.min(attoCorrente.vte, qCuffia * 1000 * PASSO)
+          attoCorrente.vte -= via
+          cuffiaEsp += via
+        }
       }
       if (qPerso > 0) {
         attoCorrente.vPerso += qPerso * 1000 * PASSO
@@ -1647,7 +1663,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
 
     // ## Si scrive, se si è dentro il blocco
     const scrivi = (b: Blocco, q: number) => {
-      b.paw[q] = paw + (p.cardio.ampiezza > 0 ? osc * 0.02 : 0)
+      b.paw[q] = paw + vibra + (p.cardio.ampiezza > 0 ? osc * 0.02 : 0)
       b.flusso[q] = flussoLmin
       b.volume[q] = Math.max(0, vDisplay)
       b.vPolmone[q] = V
@@ -2155,13 +2171,58 @@ function eventiDelBlocco(stato: StatoVentilatore, X: number): EventoAsincronia[]
   const k = chiave(stato, X)
   const visti = MEMORIA_EVENTI.get(k)
   if (visti) return visti
-  const fuori = stato.asincronia ? parametri(stato, X, X + BLOCCO_SEC).eventi.filter((e) => e.t >= X && e.t < X + BLOCCO_SEC).sort((x, y) => x.t - y.t) : []
+  const grezzi = stato.asincronia ? parametri(stato, X, X + BLOCCO_SEC).eventi.filter((e) => e.t >= X && e.t < X + BLOCCO_SEC).sort((x, y) => x.t - y.t) : []
+  const fuori = grezzi.filter((e) => asincroniaDisegnata(e, stato))
   MEMORIA_EVENTI.set(k, fuori)
   if (MEMORIA_EVENTI.size > MEMORIA_MASSIMA * 4) MEMORIA_EVENTI.delete(MEMORIA_EVENTI.keys().next().value as string)
   return fuori
 }
 
-/** Le asincronie della regia fra `da` e `a`, in ordine. */
+/**
+ * Se l'asincronia c'è davvero sulla curva disegnata. La regia mette una causa e
+ * il motore la mette in un punto; ma un atto in più può spostare la griglia, uno
+ * sforzo può cadere dentro un atto obbligato, una modalità può non esprimerla.
+ * Si conta solo quello che si vede: un atto che comincia dove deve (o nessuno,
+ * per lo sforzo inefficace) e uno sforzo vero nella Pmus.
+ */
+function asincroniaDisegnata(e: EventoAsincronia, stato: StatoVentilatore): boolean {
+  if (!asincroniaPossibile(e.tipo, stato.modalita)) return false
+  const inizi = (da: number, a: number) => {
+    const fuori: number[] = []
+    for (let X = Math.floor(da / BLOCCO_SEC) * BLOCCO_SEC; X < a; X += BLOCCO_SEC) for (const c of iniziDelBlocco(stato, X)) if (c >= da && c < a) fuori.push(c)
+    return fuori.sort((x, y) => x - y)
+  }
+  const pmusMassima = (da: number, a: number) => {
+    let m = 0
+    for (let t = da; t < a; t += 0.02) m = Math.max(m, campioneMotore(t, stato).pmus)
+    return m
+  }
+  const t = e.t
+  const Ti = tempiControllati(stato, periodoMacchina(stato)).Ti
+  switch (e.tipo) {
+    case 'sforzo-inefficace':
+      // nessun atto parte con lo sforzo, e lo sforzo c'è
+      return inizi(t - 0.1, t + 0.7).length === 0 && pmusMassima(t, t + 0.6) > 1
+    case 'auto-trigger': {
+      // un atto parte lì, senza nessuno che tiri
+      const s0 = inizi(t - 0.05, t + 0.2)[0]
+      return s0 !== undefined && campioneMotore(s0 + PASSO, stato).pmus < 0.5
+    }
+    case 'doppio-ciclo': {
+      // un atto lì, e un secondo prima che il primo abbia finito di uscire
+      const s0 = inizi(t - 0.3, t + 0.3)[0]
+      return s0 !== undefined && inizi(s0 + 0.3, s0 + Ti + 0.8).length > 0
+    }
+    case 'reverse-trigger':
+      // un atto della macchina lì, e il diaframma che tira dentro o subito dopo
+      return inizi(t - 0.15, t + 0.15).length > 0 && pmusMassima(t, t + Ti + 0.5) > 1
+    default:
+      // fame di flusso e ciclaggi: un atto lì, con il paziente che tira
+      return inizi(t - 0.3, t + 0.3).length > 0 && pmusMassima(t, t + Ti + 0.3) > 0.5
+  }
+}
+
+/** Le asincronie della regia fra `da` e `a`, in ordine: solo quelle che si vedono (`asincroniaDisegnata`). */
 export function asincronieNelTempo(da: number, a: number, stato: StatoVentilatore): EventoAsincronia[] {
   if (!stato.asincronia || !motoreCopre(stato) || a <= da) return []
   const q = quantizzato(stato)

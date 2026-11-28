@@ -417,9 +417,10 @@ export const VELOCITA_PREDEFINITA = 30
  * qual è il `t` che sta lì — mai nel futuro della punta, mai più vecchio di una
  * finestra intera.
  */
-export function tempoDalTocco(frazione: number, tFermo: number, finestraSec: number): number {
+export function tempoDalTocco(frazione: number, tFermo: number, finestraSec: number, origine = 0): number {
   const f = Math.min(1, Math.max(0, frazione))
-  const base = Math.floor(tFermo / finestraSec) * finestraSec
+  // la spazzata mette `t` a ((t − origine) mod finestra): l'origine è quella di questo schermo (`Sweep`)
+  const base = origine + Math.floor((tFermo - origine) / finestraSec) * finestraSec
   let t = base + f * finestraSec
   if (t > tFermo) t -= finestraSec
   return Math.max(0, t)

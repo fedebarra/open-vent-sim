@@ -3,9 +3,9 @@
 import { describe, it, expect } from 'vitest';
 import { istantaneaIniziale, applica, statoDa } from '../device/screens/scenario/ventilatore/istantanea';
 import { attiRecenti, campioneMotore, svuotaMemoriaMotore } from '../device/screens/scenario/ventilatore/motore';
-import { polmoneOra } from '../device/screens/scenario/ventilatore/fisica';
+import { misura, polmoneOra, PRESET_FISIOLOGIA } from '../device/screens/scenario/ventilatore/fisica';
 
-function stato(modalita: string, fis: Record<string, number>) {
+function stato(modalita: string, fis: Record<string, unknown>) {
   let ist = istantaneaIniziale('invasiva', 0, { pesoKg: 70, etco2: null, spo2: null, heartRate: 80, map: null });
   ist = applica(ist, { tipo: 'standby', ventilando: true }, 0).istantanea;
   ist = applica(ist, { tipo: 'modalita', modalita: modalita as never }, 0).istantanea;
@@ -53,6 +53,22 @@ describe('la perdita alla cuffia', () => {
     expect(freq(30)).toBeGreaterThan(freq(4) + 1);
   });
 
+  it('la curva del volume riparte da zero a ogni atto, anche con la perdita grande (non sale all\'infinito)', () => {
+    for (const [mod, perdita] of [['VC', 6], ['VC', 30], ['PC', 15], ['PS', 15]] as const) {
+      svuotaMemoriaMotore();
+      const s = stato(mod, { perditaCuffia: perdita });
+      const atti = [...attiRecenti(300, s, 20), ...attiRecenti(600, s, 20)];
+      for (const a of atti) expect(campioneMotore(a.inizio + 0.01, s).volume, `${mod} ${perdita} a ${a.inizio.toFixed(1)}`).toBeLessThan(60);
+    }
+  });
+
+  it('i numeri la vedono anche in volume controllato passivo: VTe sotto il VTi', () => {
+    svuotaMemoriaMotore();
+    const s = stato('VC', { perditaCuffia: 10 });
+    const m = misura(s, 120, 2, null);
+    expect(m.volumeExpired!).toBeLessThan(m.volumeInspired! * 0.85);
+  });
+
   it('in NIV non c\'è: lì la perdita è la maschera', () => {
     let ist = istantaneaIniziale('niv', 0, { pesoKg: 70, etco2: null, spo2: null, heartRate: 80, map: null });
     ist = applica(ist, { tipo: 'standby', ventilando: true }, 0).istantanea;
@@ -63,6 +79,23 @@ describe('la perdita alla cuffia', () => {
 });
 
 describe('la valvola espiratoria che vibra', () => {
+  it('è un artefatto della misura: PEEP totale, VTe e frequenza restano quelli', () => {
+    svuotaMemoriaMotore();
+    const bpco = { ...PRESET_FISIOLOGIA.bpco.fisiologia };
+    const s0 = stato('VC', bpco), s1 = stato('VC', { ...bpco, valvolaEspiratoria: 1 });
+    const m = (s: typeof s0) => attiRecenti(100, s, 20);
+    const peepTot = (s: typeof s0) => media(m(s).map((a) => a.peepTotale));
+    expect(Math.abs(peepTot(s1) - peepTot(s0))).toBeLessThan(0.1);
+    expect(Math.abs(media(m(s1).map((a) => a.vte)) - media(m(s0).map((a) => a.vte)))).toBeLessThan(5);
+    // in PS non fa partire atti da sola: il trigger filtra
+    let ist = istantaneaIniziale('invasiva', 0, { pesoKg: 70, etco2: null, spo2: null, heartRate: 80, map: null });
+    ist = applica(ist, { tipo: 'standby', ventilando: true }, 0).istantanea;
+    ist = applica(ist, { tipo: 'modalita', modalita: 'PS' as never }, 0).istantanea;
+    const ps = (v: number) => polmoneOra(statoDa({ ...ist, drive: { frequenza: 14, intensita: 0.5 }, fisiologia: { ...ist.fisiologia, valvolaEspiratoria: v } }));
+    const n = (s: ReturnType<typeof ps>) => [80, 100, 120, 140].reduce((x, t) => x + attiRecenti(t, s, 20).length, 0);
+    expect(n(ps(1))).toBe(n(ps(0)));
+  });
+
   it('in espirazione Paw e flusso oscillano a 6–9 Hz; in inspirazione no', () => {
     svuotaMemoriaMotore();
     const s = stato('VC', { valvolaEspiratoria: 1 }), n = stato('VC', {});

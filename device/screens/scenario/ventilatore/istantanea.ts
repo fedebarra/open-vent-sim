@@ -233,6 +233,8 @@ export interface VentIstantanea {
    * (`contaMinuto`): l'indice di asincronia per il docente, contato e non stimato.
    */
   asincronieMinuti?: MinutoAsincronie[]
+  /** Fin dove `asincronieMinuti` ha già contato, secondi: ogni tratto si conta una volta sola. */
+  asincronieContateFino?: number
   /**
    * La frequenza per cui lo sfasamento qui sopra è stato calcolato.
    *
@@ -614,18 +616,25 @@ export function batti(istantanea: VentIstantanea, tSec: number, dtSec: number): 
   )
   const apneaDa = attesaRespiro(prossima, tSec)
   const apneaSec = apneaDa ? Math.max(0, tSec - apneaDa.sec) : null
-  return conMotoreDal({ ...prossima, limiti, apneaDa, allarmi: valuta(statoDa(prossima), misure, limiti, apneaSec), asincronieMinuti: contaAsincronie(prossima, tSec, dtSec) }, tSec)
+  return conMotoreDal({ ...prossima, limiti, apneaDa, allarmi: valuta(statoDa(prossima), misure, limiti, apneaSec), ...contaAsincronie(prossima, tSec) }, tSec)
 }
 
-/** Il conto per minuto delle asincronie del tratto che finisce adesso (`contaMinuto`). */
-function contaAsincronie(istantanea: VentIstantanea, tSec: number, dtSec: number): MinutoAsincronie[] | undefined {
+/**
+ * Il conto per minuto delle asincronie dall'ultima volta a adesso (`contaMinuto`). Si conta da dove si era
+ * arrivati, non da `tSec − dt`: un comando della regia batte un decimo di secondo, il battito dopo i suoi due
+ * secondi, e i due tratti si sovrapporrebbero.
+ */
+function contaAsincronie(istantanea: VentIstantanea, tSec: number): Pick<VentIstantanea, 'asincronieMinuti' | 'asincronieContateFino'> {
   const stato = polmoneOra(statoDa(istantanea))
-  if (!stato.ventilando || !motoreCopre(stato) || !(dtSec > 0)) return istantanea.asincronieMinuti
-  const da = tSec - Math.min(dtSec, 60)
+  const fino = istantanea.asincronieContateFino
+  // il tempo torna indietro (una sessione nuova): si riparte da zero
+  const minuti = fino !== undefined && fino > tSec ? undefined : istantanea.asincronieMinuti
+  const da = fino !== undefined && fino <= tSec ? Math.max(fino, tSec - 60) : tSec - 2
+  if (!stato.ventilando || !motoreCopre(stato) || !(tSec > da)) return { asincronieMinuti: minuti, asincronieContateFino: tSec }
   // gli atti finiti in questo tratto (`attiRecenti` guarda l'inizio: la finestra è più lunga, si filtra la fine)
-  const atti = attiRecenti(tSec, stato, 20 + (tSec - da)).filter((a) => a.fine > da).length
+  const atti = attiRecenti(tSec, stato, 20 + (tSec - da)).filter((a) => a.fine > da && a.fine <= tSec).length
   const tipi = asincronieNelTempo(da, tSec, stato).map((e) => e.tipo)
-  return contaMinuto(istantanea.asincronieMinuti, tSec, atti, tipi)
+  return { asincronieMinuti: contaMinuto(minuti, tSec, atti, tipi), asincronieContateFino: tSec }
 }
 
 /**

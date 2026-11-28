@@ -4,7 +4,7 @@ import { describe, it, expect } from 'vitest';
 import { istantaneaIniziale, applica, statoDa } from '../device/screens/scenario/ventilatore/istantanea';
 import { asincronieNelTempo, attiRecenti, svuotaMemoriaMotore } from '../device/screens/scenario/ventilatore/motore';
 import { polmoneOra } from '../device/screens/scenario/ventilatore/fisica';
-import { livelloGrappolo, pesoGrappolo, presetRamic, RAMIC_PASSAGGI, RAMIC_STAZIONARIA, RAMIC_PESI, GRAPPOLI_COMPRESSI, type ImpostazioniAsincronia } from '../device/screens/scenario/ventilatore/asincronie';
+import { asincroniaPossibile, livelloGrappolo, pesoGrappolo, presetRamic, RAMIC_PASSAGGI, RAMIC_STAZIONARIA, RAMIC_PESI, GRAPPOLI_COMPRESSI, type ImpostazioniAsincronia } from '../device/screens/scenario/ventilatore/asincronie';
 
 function stato(modalita: string, asincronia: ImpostazioniAsincronia, drive = { frequenza: 16, intensita: 0.5 }) {
   let ist = istantaneaIniziale('invasiva', 0, { pesoKg: 70, etco2: null, spo2: null, heartRate: 80, map: null });
@@ -51,6 +51,21 @@ describe('la catena dei grappoli', () => {
   });
 });
 
+describe('le asincronie che si vedono', () => {
+  it('quelle che una modalità non esprime non si contano: doppio ciclo in PS, reverse trigger in PS, niente in CPAP', () => {
+    svuotaMemoriaMotore();
+    expect(asincronieNelTempo(60, 300, stato('PS', { tipo: 'doppio-ciclo', quota: 0.5 }, { frequenza: 18, intensita: 0.5 }))).toEqual([]);
+    expect(asincronieNelTempo(60, 300, stato('PS', { tipo: 'reverse-trigger', quota: 0.5 }, { frequenza: 18, intensita: 0.5 }))).toEqual([]);
+    expect(asincronieNelTempo(60, 300, stato('CPAP', { tipo: 'sforzo-inefficace', quota: 0.5 }, { frequenza: 18, intensita: 0.5 }))).toEqual([]);
+    expect(asincronieNelTempo(60, 300, stato('CPAP', { tipo: 'auto-trigger', quota: 0.5 }, { frequenza: 18, intensita: 0.5 }))).toEqual([]);
+  });
+
+  it('in VC col paziente alla stessa frequenza della macchina gli sforzi cadono negli atti: non sono sforzi inefficaci', () => {
+    svuotaMemoriaMotore();
+    expect(asincronieNelTempo(60, 300, stato('VC', { tipo: 'sforzo-inefficace', quota: 0.5 }, { frequenza: 12, intensita: 0.5 }))).toEqual([]);
+  });
+});
+
 describe('il motore a grappoli', () => {
   it('in volume controllato, reverse trigger al 100% nel grappolo: le asincronie seguono il livello', () => {
     svuotaMemoriaMotore();
@@ -72,7 +87,7 @@ describe('il motore a grappoli', () => {
 
   it('senza grappoli l\'indice è la quota', () => {
     svuotaMemoriaMotore();
-    for (const [mod, tipo, drive] of [['VC', 'reverse-trigger', 0], ['VC', 'sforzo-inefficace', 12], ['PS', 'sforzo-inefficace', 20], ['PS', 'ciclaggio-precoce', 20]] as const) {
+    for (const [mod, tipo, drive] of [['VC', 'reverse-trigger', 0], ['VC', 'sforzo-inefficace', 0], ['PS', 'sforzo-inefficace', 20], ['PS', 'ciclaggio-precoce', 20]] as const) {
       const s = stato(mod, { tipo, quota: 0.3 }, { frequenza: drive, intensita: 0.5 });
       const ev = asincronieNelTempo(60, 600, s).length;
       // gli sforzi inefficaci non sono atti: si contano sugli sforzi del paziente
@@ -81,15 +96,21 @@ describe('il motore a grappoli', () => {
     }
   }, 120000);
 
-  it('le preimpostazioni di RAMIC-I ci sono per VC, PC e PS, e vanno a grappoli dal vero', () => {
-    for (const m of ['VC', 'PC', 'PS']) {
+  it('le preimpostazioni di RAMIC-I: dentro un grappolo l\'indice disegnato è quello di RAMIC-I (27,7%), con i tipi che si vedono', () => {
+    for (const m of ['VC', 'PRVC', 'SIMV', 'PC', 'PS']) {
+      svuotaMemoriaMotore();
       const p = presetRamic(m)!;
       expect(p.asincronia.grappoli?.intervalloSec).toBe(600);
-      const tot = p.asincronia.quota + (p.asincronia.insieme ?? []).reduce((x, y) => x + y.quota, 0);
-      expect(Math.abs(tot - 0.277)).toBeLessThan(0.02);
+      for (const x of [p.asincronia, ...(p.asincronia.insieme ?? [])]) expect(asincroniaPossibile(x.tipo, m), `${m} ${x.tipo}`).toBe(true);
+      const { grappoli: _g, ...nelGrappolo } = p.asincronia;
+      const s = stato(m, nelGrappolo, p.drive);
+      const ev = asincronieNelTempo(60, 1260, s);
+      const ie = ev.filter((e) => e.tipo === 'sforzo-inefficace').length;
+      const ai = ev.length / (atti(60, 1260, s) + ie);
+      expect(Math.abs(ai - 0.277), `${m}: ${(ai * 100).toFixed(1)}%`).toBeLessThan(0.05);
     }
     expect(presetRamic('CPAP')).toBeNull();
-  });
+  }, 240000);
 });
 
 describe('l\'indice per il docente, dal battito', () => {

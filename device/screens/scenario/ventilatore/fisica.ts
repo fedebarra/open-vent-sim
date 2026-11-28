@@ -1343,7 +1343,14 @@ function misuraMacchina(
     // 4-bis) restano sui numeri dell'atto che hanno.
     const dalMotore =
       motoreCopre(statoMotore) &&
-      (modalita === 'PS' || modalita === 'CPAP' || modalita === 'PAV' || modalita === 'NEURO' || imp.triggerControllata === 1 || ambiente === 'niv')
+      (modalita === 'PS' ||
+        modalita === 'CPAP' ||
+        modalita === 'PAV' ||
+        modalita === 'NEURO' ||
+        imp.triggerControllata === 1 ||
+        ambiente === 'niv' ||
+        // OVS 3.11: con la perdita alla cuffia i volumi li sa solo il motore (VTe sotto il VTi, e gli allarmi)
+        (ambiente === 'invasiva' && (fis.perditaCuffia ?? 0) > 0))
     const atti = dalMotore ? attiRecenti(tSec, statoMotore, 20) : []
     // ## Nessun atto contato è un numero, non un ripiego (OVS 3.3)
     //

@@ -179,10 +179,17 @@ export function Sweep({
   clock,
   labelSide = 'sinistra',
   seconds: secondiComuni = SWEEP_SECONDS,
+  onOrigine,
 }: {
   /** OVS: no @types/react in this project, so `key` must be declared. */
   key?: string | number
   channels: SweepChannel[]
+  /**
+   * OVS 3.11: chiamata una volta con l'origine di questo schermo (vedi sotto):
+   * chi disegna sopra la spazzata — il cursore, le zone della didattica — mette
+   * il tempo `t` a `((t − origine) mod secondi) / secondi`, come il pennello.
+   */
+  onOrigine?: (origine: number) => void
   /**
    * Quanti secondi di curva stanno da un bordo all'altro.
    *
@@ -226,6 +233,8 @@ export function Sweep({
    * funzione del tempo condiviso, identica su tutti gli schermi.
    */
   const origine = useRef<number | null>(null)
+  const onOrigineRef = useRef(onOrigine)
+  onOrigineRef.current = onOrigine
 
   /** La scala di ogni corsia per la spazzata in corso (`scalaAlGiro`). */
   const tenute = useRef(new Map<string, [number, number]>())
@@ -536,7 +545,10 @@ export function Sweep({
       const now = clock()
       // La prima passata di sempre fissa l'origine: da qui in poi il bordo
       // sinistro è «quando questo schermo ha cominciato a guardare».
-      if (origine.current === null) origine.current = now
+      if (origine.current === null) {
+        origine.current = now
+        onOrigineRef.current?.(now)
+      }
       let cambiata = false
       for (const channel of latest.current) {
         const last = drawn.current.get(channel.key)
