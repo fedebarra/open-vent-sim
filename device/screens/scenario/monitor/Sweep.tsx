@@ -45,6 +45,12 @@ export interface SweepChannel {
    * curva non cambia forma, cambia solo colore.
    */
   evidenzia?: (t: number) => boolean
+  /**
+   * Un colore per l'istante, o null (facoltativo): passa davanti a `evidenzia`.
+   * Serve a segnare tratti di tipo diverso con colori diversi — le asincronie
+   * della modalità didattica (OVS 3.11).
+   */
+  colora?: (t: number) => string | null
   /** Il colore dell'evidenza. Bianco se non si dice altro. */
   coloreEvidenza?: string
   /** L'etichetta in alto a sinistra della corsia. */
@@ -385,8 +391,9 @@ export function Sweep({
       // disegnato resterebbe un buco fra i due colori, che a schermo si legge
       // come una curva interrotta.
       const evidenzia = channel.evidenzia
+      const colora = channel.colora
       const acceso = channel.coloreEvidenza ?? '#ffffff'
-      let inEvidenza = false
+      let inEvidenza: string | null = null
       let previous = -1
       // ## La curva riempita
       //
@@ -461,11 +468,11 @@ export function Sweep({
             if (valore > v[1]) v[1] = valore
           }
         }
-        const vuole = evidenzia ? evidenzia(istante) : false
+        const vuole = (colora ? colora(istante) : null) ?? (evidenzia && evidenzia(istante) ? acceso : null)
         if (vuole !== inEvidenza) {
           ctx.stroke()
           inEvidenza = vuole
-          ctx.strokeStyle = vuole ? acceso : channel.color
+          ctx.strokeStyle = vuole ?? channel.color
           ctx.beginPath()
           ctx.moveTo(px, py)
           previous = px

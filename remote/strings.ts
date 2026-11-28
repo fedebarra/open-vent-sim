@@ -96,6 +96,9 @@ const it = {
 
   asyncIntro: 'Il ventilatore degli studenti mostra solo le curve deformate, mai il nome dell’asincronia.',
   cuffLeak: 'Perdita alla cuffia (a 10 cmH₂O)', valveFlutter: 'Valvola espiratoria che vibra',
+  teachingAsync: 'Asincronie evidenziate (didattica)', teachingAsyncHint: 'Sul ventilatore gli atti asincroni si colorano; a curve congelate ogni tratto colorato si tocca e spiega cosa è successo. Solo per la didattica: è un aiuto che un ventilatore vero non dà, e in una simulazione non va acceso.',
+  ptpUnassisted: 'non assistito', ptpHint: 'Il lavoro dei muscoli inspiratori, ultimo minuto (Telias, AJRCCM 2023): tutto, e la parte che cade mentre la macchina è in espirazione — sforzi inefficaci, code dopo un ciclaggio precoce, diaframma innescato dal reverse trigger.',
+  sampEn: 'Irregolarità (SampEn Paw)', sampEnHint: 'Entropia campionaria della Paw nell\'ultimo minuto (Sarlabous, Sci Rep 2020): bassa per un paziente passivo, sale quando il paziente lotta con la macchina. Conta come cambia, più che il numero.',
   asyncIndex: 'Indice di asincronia', asyncIndexHint: 'Asincronie impostate dalla regia, contate dal motore atto per atto: eventi su atti erogati più sforzi inefficaci. Sopra il 10% per minuti di fila è un carico che conta.',
   asyncBurdenOn: 'Carico di asincronie sopra il 10% da 3 minuti', asyncBurdenOff: 'Carico di asincronie rientrato',
   asyncClusters: 'A grappoli', asyncClustersOff: 'No: quota fissa, atti sparsi', asyncClustersReal: 'Sì, dal vero (intervalli di 10 min)', asyncClustersFast: 'Sì, compressi (intervalli di 1 min)',
@@ -310,6 +313,9 @@ const en: RemoteStrings = {
 
   asyncIntro: 'The learners’ ventilator only shows the distorted waveforms, never the asynchrony name.',
   cuffLeak: 'Cuff leak (at 10 cmH₂O)', valveFlutter: 'Vibrating exhalation valve',
+  teachingAsync: 'Asynchronies highlighted (teaching)', teachingAsyncHint: 'On the ventilator, asynchronous breaths are coloured; with the traces frozen, each coloured stretch can be tapped to explain what happened. Teaching only: no real ventilator does this, and it should stay off in a simulation.',
+  ptpUnassisted: 'unassisted', ptpHint: 'Inspiratory muscle work over the last minute (Telias, AJRCCM 2023): all of it, and the part falling while the machine is in expiration — ineffective efforts, tails after premature cycling, diaphragm triggered by reverse triggering.',
+  sampEn: 'Irregularity (Paw SampEn)', sampEnHint: 'Sample entropy of Paw over the last minute (Sarlabous, Sci Rep 2020): low for a passive patient, rising when the patient fights the machine. The trend matters more than the number.',
   asyncIndex: 'Asynchrony index', asyncIndexHint: 'Asynchronies set by the director, counted by the engine breath by breath: events over delivered breaths plus ineffective efforts. Above 10% for minutes on end is a burden that matters.',
   asyncBurdenOn: 'Asynchrony burden above 10% for 3 minutes', asyncBurdenOff: 'Asynchrony burden back down',
   asyncClusters: 'In clusters', asyncClustersOff: 'No: fixed share, scattered breaths', asyncClustersReal: 'Yes, real time (10-min intervals)', asyncClustersFast: 'Yes, compressed (1-min intervals)',

@@ -17,7 +17,12 @@ La 3.11 è una versione sola e corposa. Contiene:
 - **PTPmus**: Telias I et al. *Magnitude of synchronous and dyssynchronous inspiratory efforts during mechanical ventilation: a novel method*. Am J Respir Crit Care Med 2023;207:1239–1243.
 - **Entropia campionaria**: Sarlabous L et al. *Development and validation of a sample entropy-based method to identify complex patient-ventilator interactions during mechanical ventilation*. Sci Rep 2020;10:13911.
 
-I numeri presi da RAMIC-I sono citati nel codice dove si usano.
+- **Indice di asincronia**: Thille AW et al. Intensive Care Med 2006;32:1515–1522.
+- **Asincronie ed esito; grappoli**: Blanch L et al. Intensive Care Med 2015;41:633–641. Vaporidi K et al. Intensive Care Med 2017;43:184–191.
+- **Definizione dell'entropia campionaria**: Richman JS, Moorman JR. Am J Physiol Heart Circ Physiol 2000;278:H2039–H2049.
+- **Asincronie, forme d'onda e cosa fare**: de Haro C et al. Intensive Care Med Exp 2019;7:43.
+
+I numeri presi da RAMIC-I sono citati nel codice dove si usano. Le stesse fonti sono nel README («Dati e fonti») e nel `CITATION.cff`.
 
 ## 1. Asincronie a grappoli
 

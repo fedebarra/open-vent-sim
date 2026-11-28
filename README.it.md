@@ -249,6 +249,17 @@ Il registro resta salvato anche se chiudi e riapri la regia.
 
 ## 9. Novità
 
+### 3.11.0 — 28 novembre 2026
+
+- **Un motore del respiro senza salti.** Il motore calcolava ogni tratto di 20 secondi per conto suo. Con una perdita grande in NIV, o con certe asincronie, due tratti vicini potevano raccontare in due modi diversi l'atto a cavallo del confine, e la curva saltava. Ora i tratti sono in catena da quando comincia lo stato del paziente. Ogni schermo, specchi compresi, disegna la stessa curva.
+- **Loop e regolazioni sugli atti che si vedono.** I loop PV/FV tagliano ogni atto dove comincia davvero e lo disegnano con le regolazioni di allora. Una regolazione confermata parte sempre da un atto visibile; in CPAP vale subito.
+- **Le asincronie vengono a grappoli, come al letto.** Si alternano periodi tranquilli e periodi in cui il paziente lotta, secondo i passaggi misurati su 155 pazienti di terapia intensiva ([RAMIC-I](#dati-e-fonti)). Il pulsante *Come in RAMIC-I* imposta le asincronie tipiche della modalità in corso.
+- **Indice di asincronia per il docente.** La regia mostra l'indice degli ultimi 2 e 10 minuti, per tipo, e segnala quando il carico resta sopra il 10% per 3 minuti. L'indice è anche un trend nel registro della sessione. Il motore lo conta atto per atto, quindi è esatto, non stimato.
+- **Sforzo e irregolarità del paziente.** La regia mostra il prodotto pressione-tempo dei muscoli (PTPmus), con la parte che la macchina non assiste. Mostra anche l'entropia campionaria della Paw.
+- **Due artefatti nuovi.** La perdita alla cuffia in invasiva (VTe sotto il VTi, il volume che non torna a zero) e la valvola espiratoria che vibra.
+- **Modalità didattica delle asincronie**, che può accendere solo la regia. Gli atti asincroni si colorano sul ventilatore. A curve congelate, toccando un tratto colorato si legge cosa è successo, come si riconosce e cosa si fa. È spenta di serie e non va usata nelle simulazioni.
+- **Preset del paziente controllati su RAMIC-I**: compliance, resistenza, plateau e stress index restano dentro quello che si vede in terapia intensiva.
+
 ### 3.10.0 — 28 novembre 2026
 
 - **Righe di riferimento sulle curve**, come sui ventilatori di terapia intensiva: lo zero continuo, la scala numerata a sinistra, pochi valori tondi punteggiati, in grigio neutro. Si vede se il flusso torna a zero prima dell'atto dopo.
@@ -436,6 +447,24 @@ Se usi Open Vent Sim in un corso, una tesi, un poster o un articolo, cita l'arti
 Su GitHub lo stesso riferimento è nel pulsante **«Cite this repository»** (file `CITATION.cff`).
 
 ---
+
+### Dati e fonti
+
+Le asincronie del motore e il controllo dei preset usano il dataset **RAMIC-I**. Ha licenza CC BY 4.0, quindi si può riusare citandolo:
+
+> Santos-Pulpón V, Suñol F, López-Aguilar J, de Haro C, Fernández-Gonzalo S, Gomà G, Diaz Santos E, Huhle R, Wittenstein J, Blanch L, Sarlabous L. *Real-time Agnostic Monitoring for Intensive Care (RAMIC-I)*, versione 3.0. CORA Repositori de Dades de Recerca, 2025. [doi:10.34810/data2509](https://doi.org/10.34810/data2509)
+
+Le funzioni della 3.11 si basano anche su:
+
+- Castells-Tortosa G, Notó M, de Haro C, Sarlabous L, Blanch L. *From physiological signals to decisions: artificial intelligence in mechanical ventilation.* Med Clin 2026;166:107620.
+- de Haro C et al. *Patient-ventilator asynchronies during mechanical ventilation: current knowledge and research priorities.* Intensive Care Med Exp 2019;7:43.
+- Marchuk Y et al. *Predicting patient-ventilator asynchronies with hidden Markov models.* Sci Rep 2018;8:17614.
+- Telias I et al. *Magnitude of synchronous and dyssynchronous inspiratory efforts during mechanical ventilation: a novel method.* Am J Respir Crit Care Med 2023;207:1239–1243.
+- Sarlabous L et al. *Development and validation of a sample entropy-based method to identify complex patient-ventilator interactions during mechanical ventilation.* Sci Rep 2020;10:13911.
+- Thille AW et al. *Patient-ventilator asynchrony during assisted mechanical ventilation.* Intensive Care Med 2006;32:1515–1522.
+- Blanch L et al. *Asynchronies during mechanical ventilation are associated with mortality.* Intensive Care Med 2015;41:633–641.
+- Vaporidi K et al. *Clusters of ineffective efforts during mechanical ventilation: impact on outcome.* Intensive Care Med 2017;43:184–191.
+- Richman JS, Moorman JR. *Physiological time-series analysis using approximate entropy and sample entropy.* Am J Physiol Heart Circ Physiol 2000;278:H2039–H2049.
 
 ### Ringraziamenti
 

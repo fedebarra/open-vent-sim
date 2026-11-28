@@ -249,6 +249,17 @@ The log survives closing and reopening the console.
 
 ## 9. What's new
 
+### 3.11.0 — 28 November 2026
+
+- **A breathing engine with no jumps.** The engine computed each 20-second stretch on its own. With a large NIV leak or some asynchronies, two neighbouring stretches could tell the breath across the border in two different ways, and the trace jumped. Now the stretches are chained from the moment the patient's state starts. Every screen, mirrors included, draws the same curve.
+- **Loops and settings on the breaths you see.** The PV/FV loops cut each breath where it really starts, and draw it with the settings in force at the time. A confirmed setting always starts on a visible breath. In CPAP it starts at once.
+- **Asynchronies come in clusters, as at the bedside.** Quiet spells alternate with periods when the patient fights, following the transitions measured in 155 ICU patients ([RAMIC-I](#data-and-sources)). The *As in RAMIC-I* button sets the asynchronies typical of the current mode.
+- **Asynchrony index for the instructor.** The console shows the index over the last 2 and 10 minutes, by type. It flags when the burden stays above 10% for 3 minutes. The index is also a trend in the session log. The engine counts it breath by breath, so it is exact, not estimated.
+- **Patient effort and irregularity.** The console shows the muscle pressure-time product (PTPmus), with the share the machine does not assist. It also shows the sample entropy of Paw.
+- **Two new artefacts.** A cuff leak in invasive ventilation (VTe below VTi, volume not returning to zero) and a vibrating exhalation valve.
+- **Teaching mode for asynchronies**, which only the instructor can switch on. Asynchronous breaths are coloured on the ventilator. With the traces frozen, tapping a coloured stretch explains what happened, how to recognise it and what to do. It is off by default, and it is not for simulations.
+- **Patient presets checked against RAMIC-I**: compliance, resistance, plateau and stress index stay within what is seen in intensive care.
+
 ### 3.10.0 — 28 November 2026
 
 - **Reference lines on the waveforms**, as on ICU ventilators: zero as a solid line, the scale numbered on the left, a few round values dotted, in neutral grey. You can see whether flow gets back to zero before the next breath.
@@ -436,6 +447,24 @@ If you use Open Vent Sim in a course, a thesis, a poster or a paper, please cite
 On GitHub the same reference is behind the **“Cite this repository”** button (file `CITATION.cff`).
 
 ---
+
+### Data and sources
+
+The engine's asynchronies and the preset checks use the **RAMIC-I** dataset. It is licensed CC BY 4.0, so it can be reused with attribution:
+
+> Santos-Pulpón V, Suñol F, López-Aguilar J, de Haro C, Fernández-Gonzalo S, Gomà G, Diaz Santos E, Huhle R, Wittenstein J, Blanch L, Sarlabous L. *Real-time Agnostic Monitoring for Intensive Care (RAMIC-I)*, version 3.0. CORA Repositori de Dades de Recerca, 2025. [doi:10.34810/data2509](https://doi.org/10.34810/data2509)
+
+The 3.11 features also draw on:
+
+- Castells-Tortosa G, Notó M, de Haro C, Sarlabous L, Blanch L. *From physiological signals to decisions: artificial intelligence in mechanical ventilation.* Med Clin 2026;166:107620.
+- de Haro C et al. *Patient-ventilator asynchronies during mechanical ventilation: current knowledge and research priorities.* Intensive Care Med Exp 2019;7:43.
+- Marchuk Y et al. *Predicting patient-ventilator asynchronies with hidden Markov models.* Sci Rep 2018;8:17614.
+- Telias I et al. *Magnitude of synchronous and dyssynchronous inspiratory efforts during mechanical ventilation: a novel method.* Am J Respir Crit Care Med 2023;207:1239–1243.
+- Sarlabous L et al. *Development and validation of a sample entropy-based method to identify complex patient-ventilator interactions during mechanical ventilation.* Sci Rep 2020;10:13911.
+- Thille AW et al. *Patient-ventilator asynchrony during assisted mechanical ventilation.* Intensive Care Med 2006;32:1515–1522.
+- Blanch L et al. *Asynchronies during mechanical ventilation are associated with mortality.* Intensive Care Med 2015;41:633–641.
+- Vaporidi K et al. *Clusters of ineffective efforts during mechanical ventilation: impact on outcome.* Intensive Care Med 2017;43:184–191.
+- Richman JS, Moorman JR. *Physiological time-series analysis using approximate entropy and sample entropy.* Am J Physiol Heart Circ Physiol 2000;278:H2039–H2049.
 
 ### Acknowledgements
 
