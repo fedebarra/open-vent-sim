@@ -459,8 +459,8 @@ export function asincroniaPossibile(tipo: TipoAsincronia, modalita: string): boo
       return modalita === 'VC' || modalita === 'PC' || modalita === 'PRVC'
     case 'reverse-trigger':
       return modalita === 'VC' || modalita === 'PC' || modalita === 'PRVC' || modalita === 'SIMV'
-    case 'fame-di-flusso':
-      return modalita === 'VC' || modalita === 'SIMV'
+    case 'fame-di-flusso': // anche in pressione: uno sforzo più rapido della pressurizzazione scava la Paw
+      return modalita === 'VC' || modalita === 'SIMV' || modalita === 'PC' || modalita === 'PRVC' || modalita === 'PS'
     default:
       return true
   }

@@ -123,6 +123,19 @@ const GUADAGNO_REGOLATORE = 0.5
 /** E non di più, in cmH₂O: oltre, la valvola di sicurezza o il trigger fanno il resto. */
 const SCOSTAMENTO_MASSIMO = 6
 /**
+ * Il regolatore non solo insegue in ritardo: può aggiungere flusso
+ * solo così in fretta. La pressurizzazione impostata ne fissa l'aggressività:
+ * con una salita lenta la macchina accelera il flusso piano, e uno sforzo che
+ * sale più in fretta la lascia indietro — la Paw si scava (la fame di flusso in
+ * pressione e in supporto). In cmH₂O/s di Pmus che il regolatore sa compensare,
+ * per secondo di salita: con 0,15 s sono 40 cmH₂O/s, con 0,4 s 15.
+ */
+const RINCORSA_REGOLATORE = 6
+/** L'auto-trigger parte non prima di tanto dalla fine dell'inspirazione, in secondi. */
+const AUTO_TE_MINIMO = 0.6
+/** Quanto la Paw può scavarsi così, al massimo, in cmH₂O: con 5 una fame di flusso di grado 1 in PC (sforzo 8, salita 0,4 s) scava come uno sforzo di 8–10 cmH₂O nel simulatore di riferimento (docs/confronto-rtmaven.md). */
+const SCAVO_MASSIMO = 5
+/**
  * Con la salita a zero la pressione arriva al bersaglio di colpo e lo supera:
  * la sovraelongazione del regolatore, come frazione del livello, che si smorza
  * in qualche decina di millisecondi. Sparisce da una salita di 0,1 s in su.
@@ -642,6 +655,9 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
     const ampiezza = intensita * PMUSC_MASSIMA
     const ea = Math.min(1, Math.max(0, stato.drive.espirioAttivo ?? 0))
     const inPressione = !(modalita === 'VC' || (modalita === 'SIMV' && imp.psLevel === 0))
+    // In PS il Ti non è impostato, lo fa il ciclaggio a flusso. Stima dalla costante di tempo:
+    // salita + τ·ln(1/soglia), τ = R·C (C in l/cmH₂O).
+    const tiSupporto = Math.min(2.5, Math.max(0.4, imp.inspiratoryRiseTimeSeconds + ((R * C) / 1000) * Math.log(1 / Math.min(0.9, Math.max(0.05, imp.flowCycleOffPercent / 100)))))
     // Il doppio ciclo in pressione è fatto davvero solo sul primo, terzo,
     // quinto di una fila: due atti più il secondo Ti non stanno in un ciclo.
     const o = stato.origineMacchina ?? 0
@@ -737,6 +753,12 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
           togli(t - Ttot * 0.4, t + Ttot * 0.6)
           eventi.push({ t, tipo })
           const lungo = grado >= 4
+          if (inPressione) {
+            // Fame di flusso anche in pressione (PC, PRVC, PS): uno sforzo che sale più in fretta della
+            // rampa di pressurizzazione; il regolatore non lo insegue e la Paw si scava nella prima parte dell'atto.
+            sforzi.push({ t0: t - 0.06, salita: 0.15, tenuta: tempi.Ti * (lungo ? 0.9 : 0.5), discesa: 0.35, ampiezza: ampiezza * (0.8 + grado * 0.5), muto: false, apre: true })
+            break
+          }
           sforzi.push({
             t0: t - 0.06,
             salita: tempi.Ti * 0.4,
@@ -761,6 +783,15 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
           // Lo sforzo finisce presto e il paziente **spinge** per uscire mentre
           // la macchina tiene: l'espirio attivo è una Pmus negativa.
           togli(t - Ttot * 0.4, t + Ttot * 0.6)
+          if (modalita === 'PS') {
+            // In PS il ciclaggio ritardato è uno sforzo neurale breve dentro un'insufflazione che il
+            // ciclaggio a flusso tiene più a lungo; la spinta espiratoria resta sotto il ciclaggio a pressione
+            // (se no la macchina cicla e il ritardo sparisce) e molla prima della fine dell'atto.
+            sforzi.push({ t0: t - 0.08, salita: tiSupporto * 0.2, tenuta: 0, discesa: tiSupporto * 0.15, ampiezza, muto: false })
+            sforzi.push({ t0: t + tiSupporto * 0.45, salita: tiSupporto * 0.2, tenuta: tiSupporto * 0.1, discesa: tiSupporto * 0.2, ampiezza: -CICLAGGIO_PRESSIONE * 0.6 * (0.6 + 0.4 * ea), muto: false })
+            eventi.push({ t, tipo })
+            break
+          }
           sforzi.push({ t0: t - 0.08, salita: tempi.Ti * 0.25, tenuta: 0, discesa: tempi.Ti * 0.25, ampiezza, muto: false })
           eventi.push({ t, tipo })
           // La spinta cresce con l'espirio attivo del paziente: chi ha gli
@@ -775,8 +806,10 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
         case 'auto-trigger': {
           // Un trigger che nessuno ha chiesto: la perdita, l'acqua nel
           // circuito, il battito sul flusso. A metà espirazione.
-          autoTrigger.push(t + tempi.Ti + (Ttot - tempi.Ti) * 0.5)
-          eventi.push({ t: t + tempi.Ti + (Ttot - tempi.Ti) * 0.5, tipo })
+          // In espirazione, ma presto quanto basta perché l'atto in più finisca prima dell'obbligato.
+          const tAuto = t + tempi.Ti + Math.max(0.3, Math.min((Ttot - tempi.Ti) * 0.5, (Ttot - 2 * tempi.Ti) * 0.5))
+          autoTrigger.push(tAuto)
+          eventi.push({ t: tAuto, tipo })
           break
         }
         case 'sforzo-inefficace': {
@@ -1163,6 +1196,9 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
   let fasePrima = 2
   let pawCiclo = peep
   let pmusVisto = 0
+  let autoInnesco = false
+  // La Pmus che il regolatore ha già compensato col flusso, al passo che la salita gli consente.
+  let pmusCompensata = 0
   let ritornoDa = Number.NEGATIVE_INFINITY
   let ultimaTosse = Number.NEGATIVE_INFINITY
   // Lo stress index: la regressione di ln(Paw − Paw₀) su ln(t) nel tratto a
@@ -1244,13 +1280,20 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
           parte = 'paziente'
           apertura = 'neurale'
         } else if (parte === 'paziente') apertura = 'pneumatico'
-        if (!parte && autoIdx < p.autoTrigger.length && t >= p.autoTrigger[autoIdx]) {
+        // L'auto-trigger che cade in inspirazione o appena dopo aspetta la prossima espirazione
+        // (un ventilatore vero lo prende appena il flusso di fondo supera la soglia), invece di perdersi.
+        if (!parte && autoIdx < p.autoTrigger.length && t >= p.autoTrigger[autoIdx] && t - fineInsp >= AUTO_TE_MINIMO) {
           parte = 'paziente'
           autoIdx++
+          autoInnesco = true
         }
       }
-      while (autoIdx < p.autoTrigger.length && p.autoTrigger[autoIdx] < t - 1) autoIdx++
+      while (autoIdx < p.autoTrigger.length && p.autoTrigger[autoIdx] < t - p.Ttot) autoIdx++
       if (parte) {
+        // L'auto-trigger non fa ripartire il ciclo della macchina (se no la griglia scivola e gli
+        // auto-trigger successivi cadono proprio sugli atti obbligati, invisibili).
+        const daAuto = autoInnesco
+        autoInnesco = false
         inAttesa = null
         innescato = parte === 'paziente'
         if (!innescato) apertura = 'macchina'
@@ -1294,16 +1337,18 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         if (controllata && tipoAtto !== 'supporto') {
           // In assistita-controllata il ciclo riparte dall'atto innescato; in
           // SIMV l'obbligato sincronizzato resta sulla sua griglia.
-          if (innescato && modalita !== 'SIMV' && !sforzoInnesco?.rilancio) prossimoMandatorio = t + p.Ttot
+          if (innescato && modalita !== 'SIMV' && !sforzoInnesco?.rilancio && !daAuto) prossimoMandatorio = t + p.Ttot
           while (prossimoMandatorio <= t + p.Ttot * 0.25) prossimoMandatorio += p.Ttot
           // Dopo il secondo atto del doppio ciclo l'obbligato che gli cade
           // addosso salta: partirebbe appena il secondo ha finito, un terzo atto
           // di fila che nessun ventilatore eroga.
+          if (daAuto) while (prossimoMandatorio < t + atTi + REFRATTARIO + 0.3) prossimoMandatorio += p.Ttot
           if (sforzoInnesco?.rilancio) while (prossimoMandatorio < t + atTi + REFRATTARIO + 0.3) prossimoMandatorio += p.Ttot
         }
         fase = 0
         inizioAtto = t
         ultimoAtto = t
+        pmusCompensata = pmusVisto
         flussoPicco = 0
         volumeErogato = 0
         // Il volume mostrato riparte da zero a ogni atto — salvo che l'atto
@@ -1448,6 +1493,9 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         const sovra = SOVRAELONGAZIONE * Math.max(0, 1 - p.salita / SALITA_SENZA_SOVRA)
         if (sovra > 0 && oltre >= 0) paw += livello * sovra * Math.exp(-oltre / 0.035) * Math.cos(2 * Math.PI * 7 * oltre)
         if (!inTosse) paw -= Math.max(-SCOSTAMENTO_MASSIMO, Math.min(SCOSTAMENTO_MASSIMO, GUADAGNO_REGOLATORE * (pmus - pmusVisto)))
+        // Il flusso in più non arriva più in fretta di quanto la salita consente; quello che manca scava la Paw.
+        pmusCompensata = Math.min(pmusVisto, pmusCompensata + (RINCORSA_REGOLATORE / Math.max(0.05, p.salita)) * PASSO)
+        if (!inTosse) paw -= Math.min(SCAVO_MASSIMO, Math.max(0, pmusVisto - pmusCompensata))
         if (p.perdita > 0) paw = pressioneConPerdita(paw, palv, R, p.perdita * fluttua(t))
         Q = (paw - palv) / R
         // In un atto a tempo il paziente che spinge prima del ciclaggio rimanda
