@@ -48,7 +48,7 @@ describe('regolatore di pressione e pressurizzazione', () => {
     const fame = { tipo: 'fame-di-flusso', quota: 1, grado: 3 };
     const lenta = scavo(stato('PS', { ...imp, inspiratoryRiseTimeSeconds: 0.4 }, drive, fame), 15);
     const rapida = scavo(stato('PS', { ...imp, inspiratoryRiseTimeSeconds: 0.05 }, drive, fame), 15);
-    expect(lenta).toBeGreaterThan(6);
+    expect(lenta).toBeGreaterThan(5);
     expect(rapida).toBeLessThan(1);
   });
 });

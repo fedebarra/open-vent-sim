@@ -133,8 +133,8 @@ const SCOSTAMENTO_MASSIMO = 6
 const RINCORSA_REGOLATORE = 6
 /** L'auto-trigger parte non prima di tanto dalla fine dell'inspirazione, in secondi. */
 const AUTO_TE_MINIMO = 0.6
-/** Quanto la Paw può scavarsi così, al massimo, in cmH₂O. */
-const SCAVO_MASSIMO = 12
+/** Quanto la Paw può scavarsi così, al massimo, in cmH₂O: con 5 una fame di flusso di grado 1 in PC (sforzo 8, salita 0,4 s) scava come uno sforzo di 8–10 cmH₂O nel simulatore di riferimento (docs/confronto-rtmaven.md). */
+const SCAVO_MASSIMO = 5
 /**
  * Con la salita a zero la pressione arriva al bersaglio di colpo e lo supera:
  * la sovraelongazione del regolatore, come frazione del livello, che si smorza
