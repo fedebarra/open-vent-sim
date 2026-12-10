@@ -102,6 +102,19 @@ const R_IN_ATTESA = 8
  */
 const R_CHIUSO = 50
 /**
+ * La catena di misura (Arnal 2018): la Paw che, all'apertura della valvola
+ * espiratoria, oscilla e si smorza — come frazione del salto di pressione, a
+ * che frequenza, con che costante di tempo e per quanto — e il rumore fine del
+ * sensore, in cmH₂O e l/min, con la sua banda (estrazioni al secondo).
+ */
+const SMORZAMENTO_VALVOLA = 0.15
+const FREQ_SMORZAMENTO = 9
+const TAU_SMORZAMENTO = 0.1
+const DURATA_SMORZAMENTO = 0.35
+const RUMORE_PAW = 0.15
+const RUMORE_FLUSSO = 0.5
+const RUMORE_BANDA = 40
+/**
  * Lo sforzo inefficace non è un'occlusione: è uno sforzo che la macchina non
  * vede (Arnal 2018, §4.1.6 e §5.7; Thille 2006). Col trigger aperto il
  * paziente prende gas dal flusso continuo, ma meno della soglia (altrimenti
@@ -403,6 +416,8 @@ interface Parametri {
   perditaCuffia: number
   /** La valvola espiratoria che vibra: l'ampiezza in cmH₂O, 0 se non vibra. */
   valvola: number
+  /** Gli artefatti della catena di misura, 0 (curve pulite) – 1 (come sugli schermi veri). */
+  artefatti: number
   /** Si ventila con la maschera. */
   niv: boolean
   /** NIV, perdita oltre il 95%: il flusso della pausa in l/s, 0 se la macchina continua a ventilare. */
@@ -974,6 +989,7 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
     niv: stato.ambiente === 'niv',
     perditaCuffia: stato.ambiente === 'invasiva' && (fis.perditaCuffia ?? 0) > 0 ? (fis.perditaCuffia ?? 0) / 60 / Math.sqrt(10) : 0,
     valvola: Math.min(1, Math.max(0, fis.valvolaEspiratoria ?? 0)) * 1.5,
+    artefatti: Math.min(1, Math.max(0, fis.artefattiMisura ?? 0)),
     flussoPausa: stato.ambiente === 'niv' ? FLUSSO_PAUSA[Math.min(2, Math.max(0, Math.round(imp.perditaEccessiva ?? 0)))] : 0,
     E1,
     E2,
@@ -1669,6 +1685,23 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     // oscillazioni così veloci. Si vede su Paw e flusso, e basta.
     let vibra = 0
     if (p.valvola > 0 && fase === 2 && !inPausa) vibra = p.valvola * Math.sin(2 * Math.PI * 7 * t + 0.6 * rumore(stato.seme + 53, t, 0.7))
+    // ## La catena di misura (Arnal 2018, §2.1, §3.12, §4.1.19)
+    //
+    // Sugli schermi veri la Paw, appena la valvola espiratoria apre, scende sotto la PEEP e risale: due-tre
+    // oscillazioni smorzate in un quarto di secondo, tanto più ampie quanto più alto il salto di pressione. E
+    // Paw e flusso hanno un rumore fine. Sono la valvola e il sensore, non il paziente: si sommano a ciò che si
+    // vede, come la vibrazione, e il polmone e il trigger non li sentono.
+    let rumorePaw = 0
+    let rumoreFlusso = 0
+    if (p.artefatti > 0 && !inPausa) {
+      // l'oscillazione comincia quando la valvola ha portato la Paw alla PEEP, e la oltrepassa
+      const dopo = t - fineInsp - Math.max(RAMPA_VALVOLA, Math.abs(pawCiclo - peep) / PENDENZA_VALVOLA)
+      if (fase === 2 && dopo >= 0 && dopo < DURATA_SMORZAMENTO) {
+        vibra -= p.artefatti * SMORZAMENTO_VALVOLA * Math.max(0, pawCiclo - peep) * Math.exp(-dopo / TAU_SMORZAMENTO) * Math.sin(2 * Math.PI * FREQ_SMORZAMENTO * dopo)
+      }
+      rumorePaw = p.artefatti * RUMORE_PAW * rumore(stato.seme + 71, t, RUMORE_BANDA)
+      rumoreFlusso = p.artefatti * RUMORE_FLUSSO * rumore(stato.seme + 73, t, RUMORE_BANDA)
+    }
     pawPrima = paw
 
     // La perdita: il gas che esce dal bordo della maschera, e il pezzo che la
@@ -1678,7 +1711,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     // Le oscillazioni cardiache arrivano al flusso e alla pressione.
     // la perdita alla cuffia si vede: il sensore della macchina conta anche il gas che esce dalla cuffia, e in
     // espirazione quello non torna alla valvola. La curva del volume non torna a zero
-    const flussoLmin = (Q + residuo + qCuffia + vibra / R) * 60 + osc
+    const flussoLmin = (Q + residuo + qCuffia + vibra / R) * 60 + osc + rumoreFlusso
     // ## Avanza
     const dV = Q * 1000 * PASSO
     V += dV
@@ -1762,7 +1795,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
 
     // ## Si scrive, se si è dentro il blocco
     const scrivi = (b: Blocco, q: number) => {
-      b.paw[q] = paw + vibra + (p.cardio.ampiezza > 0 ? osc * 0.02 : 0)
+      b.paw[q] = paw + vibra + rumorePaw + (p.cardio.ampiezza > 0 ? osc * 0.02 : 0)
       b.flusso[q] = flussoLmin
       b.volume[q] = Math.max(0, vDisplay)
       b.vPolmone[q] = V
@@ -1925,6 +1958,7 @@ function chiaveBase(stato: StatoVentilatore): string {
     f.perditaMaschera ?? -1,
     f.perditaCuffia ?? 0,
     f.valvolaEspiratoria ?? 0,
+    f.artefattiMisura ?? 0,
     Math.round((f.peepMemoria ?? 0) * 2) / 2,
     Math.round((f.atelettasia ?? 0) * 20) / 20,
     f.monopolmonare ?? '-',

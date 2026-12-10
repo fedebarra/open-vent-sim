@@ -27,3 +27,23 @@ Misure di `tests/sforzo-inefficace-arnal.test.ts` (C 50 ml/cmH₂O, R 12 cmH₂O
 La prova fissa: mediana del calo sotto 2 cmH₂O e flusso sempre sotto la soglia di trigger, in PS, VC e PC.
 
 Una soglia di una prova esistente è cambiata, con il motivo nel commento: in `sforzo-311` l'entropia della Paw in PS di un paziente che lotta superava 1,5 volte quella del passivo grazie ai cali da occlusione; ora la supera di circa 1,46 volte, e la soglia è 1,25.
+
+## 2. Valvola espiratoria e rumore di misura (§2.1, §3.11, §3.12, §3.16)
+
+**Arnal.** Quasi tutte le schermate hanno un rumore fine su Paw e flusso. Subito dopo il ciclaggio la Paw scende sotto la PEEP e risale: due-tre oscillazioni smorzate in 0,2–0,3 s.
+
+**Prima.** Curve lisce; la vibrazione della valvola espiratoria c'era solo come scelta della regia, e per tutta l'espirazione.
+
+**Ora.** Una nuova impostazione della regia, *Curve realistiche* (`fisiologia.artefattiMisura`, 0–1, spenta di serie):
+- quando la valvola ha portato la Paw alla PEEP, la Paw la oltrepassa e oscilla a 9 Hz, smorzandosi con una costante di 0,1 s; l'ampiezza è il 15% del salto di pressione;
+- un rumore fine e colorato: 0,15 cmH₂O sulla Paw, 0,5 l/min sul flusso.
+
+Sono artefatti della valvola e del sensore: si sommano solo a ciò che si vede, come la vibrazione. Il polmone, il trigger e i valori misurati non cambiano.
+
+Misure di `tests/catena-misura-arnal.test.ts` (VC 500 ml, PEEP 5, picco 15, C 50, R 10):
+
+| | Curve pulite | Curve realistiche |
+|---|---|---|
+| Paw minima dopo il ciclaggio | alla PEEP | circa 1 cmH₂O sotto la PEEP, 2–3 oscillazioni |
+| Dopo 0,8 s | — | solo il rumore (Paw entro 0,2 cmH₂O, flusso entro 0,6 l/min) |
+| Atti, trigger, VTi, VTe, Pplat (VC passivo e PS con sforzo) | — | identici entro lo 0,5% |

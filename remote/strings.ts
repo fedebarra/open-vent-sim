@@ -95,7 +95,7 @@ const it = {
   activeRamps: 'Cambi graduali in corso', stopRamps: 'Ferma',
 
   asyncIntro: 'Il ventilatore degli studenti mostra solo le curve deformate, mai il nome dell’asincronia.',
-  cuffLeak: 'Perdita alla cuffia (a 10 cmH₂O)', valveFlutter: 'Valvola espiratoria che vibra',
+  cuffLeak: 'Perdita alla cuffia (a 10 cmH₂O)', valveFlutter: 'Valvola espiratoria che vibra', measureArtifacts: 'Curve realistiche (rumore del sensore, valvola che si assesta)',
   teachingAsync: 'Asincronie evidenziate (didattica)', teachingAsyncHint: 'Sul ventilatore gli atti asincroni si colorano; a curve congelate ogni tratto colorato si tocca e spiega cosa è successo. Solo per la didattica: è un aiuto che un ventilatore vero non dà, e in una simulazione non va acceso.',
   ptpUnassisted: 'non assistito', ptpHint: 'Il lavoro dei muscoli inspiratori, ultimo minuto (Telias, AJRCCM 2023): tutto, e la parte che cade mentre la macchina è in espirazione — sforzi inefficaci, code dopo un ciclaggio precoce, diaframma innescato dal reverse trigger.',
   sampEn: 'Irregolarità (SampEn Paw)', sampEnHint: 'Entropia campionaria della Paw nell\'ultimo minuto (Sarlabous, Sci Rep 2020): bassa per un paziente passivo, sale quando il paziente lotta con la macchina. Conta come cambia, più che il numero.',
@@ -325,7 +325,7 @@ const en: RemoteStrings = {
   activeRamps: 'Gradual changes running', stopRamps: 'Stop',
 
   asyncIntro: 'The learners’ ventilator only shows the distorted waveforms, never the asynchrony name.',
-  cuffLeak: 'Cuff leak (at 10 cmH₂O)', valveFlutter: 'Vibrating exhalation valve',
+  cuffLeak: 'Cuff leak (at 10 cmH₂O)', valveFlutter: 'Vibrating exhalation valve', measureArtifacts: 'Realistic waveforms (sensor noise, valve settling)',
   teachingAsync: 'Asynchronies highlighted (teaching)', teachingAsyncHint: 'On the ventilator, asynchronous breaths are coloured; with the traces frozen, each coloured stretch can be tapped to explain what happened. Teaching only: no real ventilator does this, and it should stay off in a simulation.',
   ptpUnassisted: 'unassisted', ptpHint: 'Inspiratory muscle work over the last minute (Telias, AJRCCM 2023): all of it, and the part falling while the machine is in expiration — ineffective efforts, tails after premature cycling, diaphragm triggered by reverse triggering.',
   sampEn: 'Irregularity (Paw SampEn)', sampEnHint: 'Sample entropy of Paw over the last minute (Sarlabous, Sci Rep 2020): low for a passive patient, rising when the patient fights the machine. The trend matters more than the number.',

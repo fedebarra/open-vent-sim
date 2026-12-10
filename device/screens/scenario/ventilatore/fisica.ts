@@ -140,6 +140,14 @@ export interface Fisiologia {
    */
   valvolaEspiratoria?: number
   /**
+   * Gli artefatti della catena di misura, 0–1 (facoltativa, 0 se manca: curve
+   * pulite). A 1 le curve sono come sugli schermi veri (Arnal 2018): un rumore
+   * fine su Paw e flusso, e la Paw che oscilla e si smorza appena la valvola
+   * espiratoria apre. Solo su ciò che si vede: la fisica e il trigger non
+   * cambiano.
+   */
+  artefattiMisura?: number
+  /**
    * La pressione di apertura delle vie aeree, cmH₂O (facoltativa, 0 se manca).
    *
    * Sotto questa pressione le piccole vie si chiudono e il polmone resta
