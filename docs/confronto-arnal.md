@@ -66,3 +66,19 @@ Misure di `tests/punta-fine-insufflazione-arnal.test.ts` (PS 10/5, C 50, R 10):
 | Sforzo forte (0,9), rilasciato di colpo | 0,7–0,8 | 2,4–2,7 |
 | Ciclaggio ritardato con spinta espiratoria | 1,2 | 3,2 |
 | Atto passivo | nessuna punta | nessuna punta |
+
+## 4–6. Segni che c'erano già, ora fissati da una prova
+
+Misure di `tests/segni-arnal-verifiche.test.ts` (C 50, R 10, curve pulite, mediane su 4 minuti).
+
+**4. Forma del flusso con lo sforzo in supporto (§4.1.15, §5.9).** Arnal riconosce lo sforzo sotto un supporto insufficiente dal flusso arrotondato invece che a discesa esponenziale. Misura: flusso a metà della discesa diviso il picco.
+
+| PS 10/5 | Flusso a metà discesa / picco |
+|---|---|
+| Atto passivo (autotrigger) | 0,50 |
+| Sforzo debole (0,3) | 0,67 |
+| Sforzo forte (0,8) | 0,76 |
+
+**5. Ciclaggio precoce (§4.1.18, §5.12).** Il paziente tira ancora quando la macchina stacca: il flusso espiratorio dei primi istanti è più basso. Flusso a 0,15 s dal ciclaggio, rispetto alle altre espirazioni dello stesso paziente: PS 0,75, PC 0,90, VC 0,46. La Paw sotto la PEEP subito dopo il ciclaggio, che Arnal mostra, ora c'è con le curve realistiche (punto 2), ma è la stessa per tutti gli atti: lo sforzo che continua non la rende più profonda.
+
+**6. Autotrigger (§4.1.8, §5.5).** Nessun calo della Paw prima dell'atto (0,0 cmH₂O, contro 0,4–0,75 degli atti innescati dal paziente) e picco di flusso più basso (0,68–0,83 degli atti innescati, secondo lo sforzo del paziente). Il Ti invece non è più corto: in PS l'atto passivo dura quanto vuole la costante di tempo (0,84 s con C 50 e R 10), mentre gli atti del paziente ciclano a 0,66–0,71 s perché lo sforzo che si rilascia fa scendere il flusso più in fretta. Arnal lo mostra più corto in pazienti con sforzi lunghi; con un drive breve come quello di serie non è un segno affidabile, e la prova non lo chiede.

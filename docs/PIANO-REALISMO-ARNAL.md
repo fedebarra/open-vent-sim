@@ -26,13 +26,13 @@ Da fare in una sessione nuova, su un ramo, senza rilascio finché non c'è il vi
 **Cosa cambiare.** In supporto, quando il flusso cala più in fretta di quanto il regolatore insegua (rilascio o spinta), la Paw sale per un momento prima del ciclaggio; stessa logica del ritardo del regolatore già usato in salita.
 **Verifica.** Altezza della punta (2–5 cmH₂O nelle figure) contro velocità del rilascio; nessuna punta nell'atto passivo.
 
-## 4. Forma del flusso con sforzo in supporto (§4.1.15, §5.9) — verifica, forse niente da cambiare
+## 4. Forma del flusso con sforzo in supporto (§4.1.15, §5.9) — fatto: verificato, prova in `segni-arnal-verifiche`
 Arnal legge il supporto insufficiente sul flusso arrotondato o costante. Il motore lo dà già (rapporto flusso a metà discesa / picco circa 0,8 con sforzo, 0,25 senza). Da confermare con una figura affiancata e una prova automatica, così non si perde.
 
-## 5. Ciclaggio precoce (§4.1.18, §5.12) — verifica
+## 5. Ciclaggio precoce (§4.1.18, §5.12) — fatto: verificato; la Paw sotto la PEEP viene dal punto 2, non dallo sforzo
 Il motore riproduce il picco espiratorio ridotto e la deviazione del flusso verso lo zero. Arnal mostra anche la Paw che scende sotto la PEEP subito dopo il ciclaggio: un ritardo della valvola della PEEP proporzionale al rallentamento del flusso dava solo 0,1 cmH₂O. Da riprovare insieme al punto 2 (lo smorzamento della valvola), non da solo.
 
-## 6. Autotrigger (§4.1.8, §5.5, §7.2.8) — verifica
+## 6. Autotrigger (§4.1.8, §5.5, §7.2.8) — fatto: calo e picco verificati; il Ti non è più corto col drive di serie (vedi confronto)
 Picco di flusso più basso e Ti più corto degli atti innescati, niente deflessione prima del trigger. Già vero per il picco (circa 0,8 degli atti innescati); controllare il Ti in PS e fissarlo in una prova.
 
 ## 7. Confondenti che il motore già fa, da fissare con una prova
