@@ -13,7 +13,7 @@ Da fare in una sessione nuova, su un ramo, senza rilascio finché non c'è il vi
 **Attenzione.** La prova sull'entropia della Paw (`sforzo-311`) contava sui cali da occlusione: la soglia per la lotta in PS va abbassata con un commento.
 
 ## 2. Valvola espiratoria e rumore di misura (§2.1.x, §3.11, §3.12, §3.16) — priorità media
-**Fatti (a) e (b) il 10/12/2026** (regia: *Curve realistiche*, `artefattiMisura`; misure in `confronto-arnal.md`). (c) da decidere: oggi è spenta di serie.
+**Fatti (a) e (b) il 10/12/2026** (regia: *Curve realistiche*, `artefattiMisura`; misure in `confronto-arnal.md`). (c) fatto: accesa di serie, curve pulite quando è accesa la modalità didattica delle asincronie (motivo in `confronto-arnal.md`).
 **Oggi.** Le curve sono lisce; la vibrazione della valvola espiratoria (`valvolaEspiratoria`) esiste ma solo come scelta della regia, e vibra per tutta l'espirazione.
 **Arnal.** Quasi tutte le schermate hanno un rumore fine su Paw e flusso e uno smorzamento a campana della Paw subito dopo il ciclaggio (due-tre oscillazioni in 0,2–0,3 s).
 **Cosa cambiare.** (a) Rumore di misura del sensore, piccolo e colorato, solo sul segnale mostrato (non sulla fisica né sul trigger); (b) oscillazione smorzata della Paw al passaggio inspirazione → espirazione, proporzionale al salto di pressione, nella catena di misura come la vibrazione; (c) un'impostazione predefinita «realistica» e una «pulita» per la didattica.

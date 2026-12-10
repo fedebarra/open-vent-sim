@@ -34,11 +34,13 @@ Una soglia di una prova esistente è cambiata, con il motivo nel commento: in `s
 
 **Prima.** Curve lisce; la vibrazione della valvola espiratoria c'era solo come scelta della regia, e per tutta l'espirazione.
 
-**Ora.** Una nuova impostazione della regia, *Curve realistiche* (`fisiologia.artefattiMisura`, 0–1, spenta di serie):
+**Ora.** Una nuova impostazione della regia, *Curve realistiche* (`fisiologia.artefattiMisura`, 0–1), **accesa di serie**:
 - quando la valvola ha portato la Paw alla PEEP, la Paw la oltrepassa e oscilla a 9 Hz, smorzandosi con una costante di 0,1 s; l'ampiezza è il 15% del salto di pressione;
 - un rumore fine e colorato: 0,15 cmH₂O sulla Paw, 0,5 l/min sul flusso.
 
-Sono artefatti della valvola e del sensore: si sommano solo a ciò che si vede, come la vibrazione. Il polmone, il trigger e i valori misurati non cambiano.
+Sono artefatti della valvola e del sensore: si sommano solo a ciò che si vede, come la vibrazione. Il polmone, il trigger e i valori misurati non cambiano. L'assestamento non supera 2 cmH₂O e non c'è dopo un colpo di tosse.
+
+**Perché accese di serie e pulite in modalità didattica.** Chi usa il simulatore deve imparare a leggere le curve come le troverà al letto, e al letto le curve non sono lisce: il rumore e l'assestamento della valvola sono il fondo su cui si cerca un'asincronia. Per questo sono il comportamento normale. La modalità didattica delle asincronie serve a un'altra cosa: mostrare il segno preciso di un'asincronia (la tacca dello sforzo perso, il flusso che devia, la punta a fine insufflazione), e lì il rumore lo confonderebbe. Quando la regia la accende le curve tornano pulite, qualunque sia il cursore (`curveDaMostrare` in `didattica.ts`); quando la spegne torna il realismo. La regia può comunque abbassare il cursore a 0 in qualunque momento.
 
 Misure di `tests/catena-misura-arnal.test.ts` (VC 500 ml, PEEP 5, picco 15, C 50, R 10):
 

@@ -107,7 +107,14 @@ const R_CHIUSO = 50
  * che frequenza, con che costante di tempo e per quanto — e il rumore fine del
  * sensore, in cmH₂O e l/min, con la sua banda (estrazioni al secondo).
  */
+/**
+ * Di serie le curve sono come sugli schermi veri: chi impara a leggerle al letto le vedrà così. La modalità didattica
+ * delle asincronie le vuole pulite (`curveDaMostrare`), perché lì si guarda il segno e il rumore lo nasconderebbe.
+ */
+export const ARTEFATTI_DI_SERIE = 1
 const SMORZAMENTO_VALVOLA = 0.15
+/** E non più di tanto, in cmH₂O: nelle figure di Arnal l'assestamento resta entro 1–2 cmH₂O anche con salti grandi. */
+const SMORZAMENTO_MASSIMO = 2
 const FREQ_SMORZAMENTO = 9
 const TAU_SMORZAMENTO = 0.1
 const DURATA_SMORZAMENTO = 0.35
@@ -1002,7 +1009,7 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
     niv: stato.ambiente === 'niv',
     perditaCuffia: stato.ambiente === 'invasiva' && (fis.perditaCuffia ?? 0) > 0 ? (fis.perditaCuffia ?? 0) / 60 / Math.sqrt(10) : 0,
     valvola: Math.min(1, Math.max(0, fis.valvolaEspiratoria ?? 0)) * 1.5,
-    artefatti: Math.min(1, Math.max(0, fis.artefattiMisura ?? 0)),
+    artefatti: Math.min(1, Math.max(0, fis.artefattiMisura ?? ARTEFATTI_DI_SERIE)),
     flussoPausa: stato.ambiente === 'niv' ? FLUSSO_PAUSA[Math.min(2, Math.max(0, Math.round(imp.perditaEccessiva ?? 0)))] : 0,
     E1,
     E2,
@@ -1718,8 +1725,9 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     if (p.artefatti > 0 && !inPausa) {
       // l'oscillazione comincia quando la valvola ha portato la Paw alla PEEP, e la oltrepassa
       const dopo = t - fineInsp - Math.max(RAMPA_VALVOLA, Math.abs(pawCiclo - peep) / PENDENZA_VALVOLA)
-      if (fase === 2 && dopo >= 0 && dopo < DURATA_SMORZAMENTO) {
-        vibra -= p.artefatti * SMORZAMENTO_VALVOLA * Math.max(0, pawCiclo - peep) * Math.exp(-dopo / TAU_SMORZAMENTO) * Math.sin(2 * Math.PI * FREQ_SMORZAMENTO * dopo)
+      // dopo la tosse la valvola apre su un salto enorme e la curva la governa la tosse: niente assestamento
+      if (fase === 2 && dopo >= 0 && dopo < DURATA_SMORZAMENTO && t - ultimaTosse > 1) {
+        vibra -= p.artefatti * Math.min(SMORZAMENTO_MASSIMO, SMORZAMENTO_VALVOLA * Math.max(0, pawCiclo - peep)) * Math.exp(-dopo / TAU_SMORZAMENTO) * Math.sin(2 * Math.PI * FREQ_SMORZAMENTO * dopo)
       }
       rumorePaw = p.artefatti * RUMORE_PAW * rumore(stato.seme + 71, t, RUMORE_BANDA)
       rumoreFlusso = p.artefatti * RUMORE_FLUSSO * rumore(stato.seme + 73, t, RUMORE_BANDA)
@@ -1980,7 +1988,7 @@ function chiaveBase(stato: StatoVentilatore): string {
     f.perditaMaschera ?? -1,
     f.perditaCuffia ?? 0,
     f.valvolaEspiratoria ?? 0,
-    f.artefattiMisura ?? 0,
+    f.artefattiMisura ?? ARTEFATTI_DI_SERIE,
     Math.round((f.peepMemoria ?? 0) * 2) / 2,
     Math.round((f.atelettasia ?? 0) * 20) / 20,
     f.monopolmonare ?? '-',

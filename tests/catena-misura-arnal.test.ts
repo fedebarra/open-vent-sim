@@ -62,3 +62,28 @@ describe('la catena di misura (Arnal)', () => {
     }
   });
 });
+
+describe('di serie realistiche, pulite in modalità didattica', () => {
+  it('senza scelta della regia le curve hanno gli artefatti; la modalità didattica li toglie', async () => {
+    const { curveDaMostrare } = await import('../device/screens/scenario/ventilatore/didattica');
+    svuotaMemoriaMotore();
+    let ist = istantaneaIniziale('invasiva', 0, { pesoKg: 70, etco2: null, spo2: null, heartRate: 80, map: null });
+    ist = applica(ist, { tipo: 'standby', ventilando: true }, 0).istantanea;
+    const diSerie = statoDa(ist);
+    expect(diSerie.fisiologia.artefattiMisura).toBeUndefined();
+    const didattica = curveDaMostrare(diSerie, true);
+    expect(didattica.fisiologia.artefattiMisura).toBe(0);
+    expect(curveDaMostrare(diSerie, false)).toBe(diSerie);
+    // di serie, a metà espirio, c'è il rumore: la Paw non è identica a quella pulita; in didattica sì
+    const atto = attiRecenti(100, diSerie, 20).at(-1)!;
+    let diverso = 0, uguale = 0;
+    for (let u = 0.8; u < 1.6; u += 0.02) {
+      const t = atto.fineInsp + u;
+      const base = campioneMotore(t, { ...diSerie, fisiologia: { ...diSerie.fisiologia, artefattiMisura: 0 } }).paw;
+      if (Math.abs(campioneMotore(t, diSerie).paw - base) > 0.01) diverso++;
+      if (Math.abs(campioneMotore(t, didattica).paw - base) < 1e-9) uguale++;
+    }
+    expect(diverso).toBeGreaterThan(10);
+    expect(uguale).toBe(40);
+  });
+});

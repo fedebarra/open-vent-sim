@@ -27,7 +27,8 @@ describe('la frequenza nuova parte dall\'atto dopo', () => {
     const vecchio = campioneMotore(o - 0.01, statoDa(prima));
     const nuovo = campioneMotore(o + 0.02, statoDa(dopo));
     expect(Math.abs(vecchio.paw - 5)).toBeLessThan(0.5);
-    expect(vecchio.flusso).toBeLessThanOrEqual(0);
+    // a fine espirio il flusso è a zero: sul display, entro il rumore fine del sensore (curve realistiche)
+    expect(vecchio.flusso).toBeLessThanOrEqual(0.5);
     expect(nuovo.flusso).toBeGreaterThan(10);
     expect(nuovo.volume).toBeLessThan(25);
   });
