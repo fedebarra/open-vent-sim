@@ -20,6 +20,7 @@ Da fare in una sessione nuova, su un ramo, senza rilascio finché non c'è il vi
 **Verifica.** Ampiezza e frequenza dell'oscillazione contro le figure 2.2.1, 3.12, 4.1.19; nessuna differenza nei valori misurati (Vt, picco, PEEP totale) oltre lo 0,5%.
 
 ## 3. Punta di pressione a fine insufflazione (§4.1.19, §4.1.20, §5.13, §5.14) — priorità media
+**Fatto il 10/12/2026** (regolatore asimmetrico negli atti di supporto; misure in `confronto-arnal.md`).
 **Oggi.** In PS col ciclaggio ritardato la Paw resta piatta fino al ciclaggio; la punta c'è solo negli atti a tempo (`R_SFIATO`).
 **Arnal.** La Paw sale sopra il bersaglio a fine insufflazione, sia quando il paziente rilascia di colpo un grande sforzo (flusso arrotondato), sia quando contrae gli espiratori (flusso che piega verso lo zero).
 **Cosa cambiare.** In supporto, quando il flusso cala più in fretta di quanto il regolatore insegua (rilascio o spinta), la Paw sale per un momento prima del ciclaggio; stessa logica del ritardo del regolatore già usato in salita.

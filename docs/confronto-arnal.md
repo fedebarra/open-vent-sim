@@ -47,3 +47,20 @@ Misure di `tests/catena-misura-arnal.test.ts` (VC 500 ml, PEEP 5, picco 15, C 50
 | Paw minima dopo il ciclaggio | alla PEEP | circa 1 cmH₂O sotto la PEEP, 2–3 oscillazioni |
 | Dopo 0,8 s | — | solo il rumore (Paw entro 0,2 cmH₂O, flusso entro 0,6 l/min) |
 | Atti, trigger, VTi, VTe, Pplat (VC passivo e PS con sforzo) | — | identici entro lo 0,5% |
+
+## 3. Punta di pressione a fine insufflazione (§4.1.19, §4.1.20, §5.13, §5.14)
+
+**Arnal.** In supporto la Paw sale di 2–5 cmH₂O sopra il bersaglio a fine insufflazione, quando il paziente molla di colpo un grande sforzo (flusso arrotondato) o contrae gli espiratori (flusso che piega verso lo zero).
+
+**Prima.** Il regolatore era simmetrico: la Paw saliva di 0,4–0,8 cmH₂O con gli sforzi, di 1,2 col ciclaggio ritardato.
+
+**Ora.** Il regolatore è asimmetrico negli atti di supporto. Per seguire uno sforzo che cresce apre la valvola inspiratoria, in fretta. Quando lo sforzo cala di colpo dovrebbe togliere gas, ma a valvola espiratoria chiusa non può: la Paw sale finché il ciclaggio non apre. I rilasci lenti restano sotto una soglia e non lasciano punta. Negli atti a tempo (PC, PRVC) la spinta aveva già il suo modello, la valvola che si apre, e non cambia.
+
+Misure di `tests/punta-fine-insufflazione-arnal.test.ts` (PS 10/5, C 50, R 10):
+
+| | Prima | Ora |
+|---|---|---|
+| Sforzo moderato (0,5) | 0,4–0,5 cmH₂O | sotto 0,5 (0,0–0,1) |
+| Sforzo forte (0,9), rilasciato di colpo | 0,7–0,8 | 2,4–2,7 |
+| Ciclaggio ritardato con spinta espiratoria | 1,2 | 3,2 |
+| Atto passivo | nessuna punta | nessuna punta |

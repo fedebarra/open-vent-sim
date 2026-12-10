@@ -147,6 +147,19 @@ const GUADAGNO_REGOLATORE = 0.5
 /** E non di più, in cmH₂O: oltre, la valvola di sicurezza o il trigger fanno il resto. */
 const SCOSTAMENTO_MASSIMO = 6
 /**
+ * Ma il regolatore non è simmetrico. Per seguire uno sforzo che cresce apre la
+ * valvola inspiratoria, in fretta; quando lo sforzo cala di colpo — il
+ * paziente che molla, o che spinge per uscire — dovrebbe togliere gas, e a
+ * valvola espiratoria chiusa non può: il flusso cala più in fretta di quanto
+ * la macchina insegua e la Paw sale sopra il bersaglio prima del ciclaggio
+ * (Arnal 2018, §4.1.19, §4.1.20, §5.13, §5.14: 2–5 cmH₂O). Il tempo con cui se
+ * ne accorge, in secondi, e quanta parte del calo di Pmus arriva alla Paw.
+ */
+const TAU_SFIATO = 0.15
+const GUADAGNO_SFIATO = 1.5
+/** Sotto questo scarto di Pmus (cmH₂O) la valvola espiratoria, che perde un poco, basta: niente punta coi rilasci lenti. */
+const SOGLIA_SFIATO = 1.5
+/**
  * Il regolatore non solo insegue in ritardo: può aggiungere flusso
  * solo così in fretta. La pressurizzazione impostata ne fissa l'aggressività:
  * con una salita lenta la macchina accelera il flusso piano, e uno sforzo che
@@ -1244,6 +1257,8 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
   let fasePrima = 2
   let pawCiclo = peep
   let pmusVisto = 0
+  // La Pmus come la vede il regolatore quando dovrebbe togliere gas: lo segue piano quando cala.
+  let pmusSfiato = 0
   let autoInnesco = false
   // La Pmus che il regolatore ha già compensato col flusso, al passo che la salita gli consente.
   let pmusCompensata = 0
@@ -1291,6 +1306,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     }
     // Quello che il regolatore ha già visto dello sforzo: la Pmus, in ritardo.
     pmusVisto += (pmus - pmusVisto) * Math.min(1, PASSO / TAU_REGOLATORE)
+    pmusSfiato += (pmus - pmusSfiato) * Math.min(1, PASSO / (pmus < pmusSfiato ? TAU_SFIATO : TAU_REGOLATORE))
     const palvSenza = peep + ritorno(V)
     const palv = palvSenza - pmus
     const osc = p.cardio.ampiezza > 0 ? cardiaco(t, p.cardio.frequenza) * p.cardio.ampiezza * 4 : 0
@@ -1551,7 +1567,13 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         const oltre = dentro - p.salita
         const sovra = SOVRAELONGAZIONE * Math.max(0, 1 - p.salita / SALITA_SENZA_SOVRA)
         if (sovra > 0 && oltre >= 0) paw += livello * sovra * Math.exp(-oltre / 0.035) * Math.cos(2 * Math.PI * 7 * oltre)
-        if (!inTosse) paw -= Math.max(-SCOSTAMENTO_MASSIMO, Math.min(SCOSTAMENTO_MASSIMO, GUADAGNO_REGOLATORE * (pmus - pmusVisto)))
+        // In supporto lo sforzo che cresce scava la Paw finché il regolatore non lo insegue; quello che cala la alza, di
+        // più e più a lungo, perché a valvola espiratoria chiusa la macchina non sa togliere gas. Negli atti a tempo la
+        // spinta ha già il suo modello (`R_SFIATO`: la valvola che apre), e il regolatore resta simmetrico.
+        if (!inTosse && tipoAtto === 'supporto') {
+          paw -= Math.min(SCOSTAMENTO_MASSIMO, GUADAGNO_REGOLATORE * Math.max(0, pmus - pmusVisto))
+          paw += Math.min(SCOSTAMENTO_MASSIMO, GUADAGNO_SFIATO * Math.max(0, pmusSfiato - pmus - SOGLIA_SFIATO))
+        } else if (!inTosse) paw -= Math.max(-SCOSTAMENTO_MASSIMO, Math.min(SCOSTAMENTO_MASSIMO, GUADAGNO_REGOLATORE * (pmus - pmusVisto)))
         // Il flusso in più non arriva più in fretta di quanto la salita consente; quello che manca scava la Paw.
         pmusCompensata = Math.min(pmusVisto, pmusCompensata + (RINCORSA_REGOLATORE / Math.max(0.05, p.salita)) * PASSO)
         if (!inTosse) paw -= Math.min(SCAVO_MASSIMO, Math.max(0, pmusVisto - pmusCompensata))
