@@ -97,11 +97,22 @@ const RITARDO_TRIGGER = 0.05
 const R_IN_ATTESA = 8
 /**
  * La resistenza del circuito **chiuso**: quando il trigger non può aprire — in
- * controllata, o per lo sforzo inefficace — al paziente arriva solo il bias
- * flow, e tirando scava la Paw invece di prendersi aria. È la firma dello
- * sforzo perso: una tacca piccola sul flusso, una più netta sulla pressione.
+ * controllata col trigger spento — al paziente arriva solo il bias flow, e
+ * tirando scava la Paw invece di prendersi aria.
  */
 const R_CHIUSO = 50
+/**
+ * Lo sforzo inefficace non è un'occlusione: è uno sforzo che la macchina non
+ * vede (Arnal 2018, §4.1.6 e §5.7; Thille 2006). Col trigger aperto il
+ * paziente prende gas dal flusso continuo, ma meno della soglia (altrimenti
+ * l'atto partirebbe): il flusso espiratorio devia verso lo zero senza
+ * attraversarlo e la Paw scende di circa 1 cmH₂O. Ed è debole: una frazione
+ * dello sforzo che innesca gli atti.
+ */
+const FRAZ_SOGLIA_INEFFICACE = 0.4
+const AMPIEZZA_INEFFICACE = 0.5
+/** Dopo la fine dello sforzo che ha aperto l'atto prima, in secondi (in media): presto nell'espirazione. */
+const ANTICIPO_INEFFICACE = 0.35
 /**
  * Quanto ci mette la valvola espiratoria a portare la Paw alla PEEP, in
  * secondi. Una macchina vera non stacca in un istante: la pressione scende in
@@ -629,7 +640,20 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
         ampiezza: drive.intensita * PMUSC_MASSIMA * Math.max(0.2, v) * scarico,
         muto: spontanea && dellAtto(k, sfas + k * periodo)?.tipo === 'sforzo-inefficace',
       })
-      if (sforzi[sforzi.length - 1].muto) eventi.push({ t: sforzi[sforzi.length - 1].t0, tipo: 'sforzo-inefficace' })
+      // Lo sforzo inefficace è debole e cade presto nell'espirazione, quando il flusso espiratorio è ancora alto
+      // (iperinflazione dinamica): lo devia verso lo zero senza attraversarlo. A flusso già fermo uno sforzo
+      // visibile aprirebbe il trigger.
+      const ultimo = sforzi[sforzi.length - 1]
+      if (ultimo.muto) {
+        ultimo.ampiezza *= AMPIEZZA_INEFFICACE
+        // l'ultimo sforzo inspiratorio prima di questo (l'espirio attivo ha ampiezza negativa)
+        const prima = sforzi.slice(0, -1).reverse().find((x) => x.ampiezza > 0 && !x.tosse) ?? null
+        if (prima && !prima.muto) {
+          const finePrima = prima.t0 + prima.salita + prima.tenuta + prima.discesa
+          ultimo.t0 = Math.min(ultimo.t0, finePrima + ANTICIPO_INEFFICACE * (0.6 + 0.8 * estrazione(stato.seme + 61, k)))
+        }
+        eventi.push({ t: ultimo.t0, tipo: 'sforzo-inefficace' })
+      }
       // L'espirio attivo: dopo lo sforzo, gli addominali. Cade nella seconda
       // metà dell'espirazione e finisce prima che cominci lo sforzo dopo.
       const ea = Math.min(1, Math.max(0, stato.drive.espirioAttivo ?? 0))
@@ -820,9 +844,12 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
             sforzi.push({ t0: t + tempi.Ti + (Ttot - tempi.Ti) * 0.4, salita: 0.3, tenuta: 0.05, discesa: 0.35, ampiezza: Math.max(3, ampiezza * 0.6), muto: true })
             eventi.push({ t: t + tempi.Ti + (Ttot - tempi.Ti) * 0.4, tipo })
           } else {
+            // Solo gli sforzi che cominciano in espirazione: quello che comincia dentro l'insufflazione della
+            // macchina è un reverse trigger, non uno sforzo inefficace.
             for (const s of sforzi)
-              if (s.t0 >= t && s.t0 < t + Ttot && s.ampiezza > 0 && !s.muto) {
+              if (s.t0 >= t + tempi.Ti && s.t0 < t + Ttot && s.ampiezza > 0 && !s.muto) {
                 s.muto = true
+                s.ampiezza *= AMPIEZZA_INEFFICACE
                 eventi.push({ t: s.t0, tipo })
               }
           }
@@ -1165,6 +1192,11 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
   let tenutaDa = Number.NEGATIVE_INFINITY
   const controllata = modalita === 'VC' || modalita === 'PC' || modalita === 'PRVC' || modalita === 'SIMV'
   const cursore = { i: 0 }
+  // Uno sforzo segnato come inefficace che comincia durante un'insufflazione o una pausa non è inefficace (è un
+  // reverse trigger o uno sforzo dentro l'atto): torna uno sforzo qualunque, con la sua ampiezza piena. Si decide
+  // mentre si simula, perché solo allora si sa in che fase comincia.
+  const ripristinati = new Set<Sforzo>()
+  let cursoreMuto = 0
   const ritorno = ritornoDi(p)
 
   // Lo stato dell'integratore.
@@ -1221,7 +1253,18 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
       inizio += BLOCCO_SEC
       out = bloccoVuoto(inizio, p.eadi !== null)
     }
-    const { valore: pmus, attivo, tosse: inTosse } = pmusDi(p.sforzi, t, cursore)
+    while (cursoreMuto < p.sforzi.length && p.sforzi[cursoreMuto].t0 <= t) {
+      const s = p.sforzi[cursoreMuto++]
+      if (s.muto && !s.tosse && s.ampiezza > 0 && fase !== 2 && t - s.t0 < 2 * PASSO) ripristinati.add(s)
+    }
+    const { valore: pmusGrezza, attivo, tosse: inTosse } = pmusDi(p.sforzi, t, cursore)
+    let pmus = pmusGrezza
+    for (const s of ripristinati) {
+      const u = t - s.t0
+      if (u >= s.salita + s.tenuta + s.discesa) ripristinati.delete(s)
+      else if (u >= 0) pmus += s.ampiezza * (1 / AMPIEZZA_INEFFICACE - 1) * formaA(s, u)
+    }
+    const attivoMuto = attivo?.muto === true && !ripristinati.has(attivo)
     const eOra = p.eadi ? eadiA(p, t, cursoreEAdi) : 0
     if (neuro) {
       if (!Number.isFinite(eBase)) (eBase = eOra), (eLiscia = eOra)
@@ -1270,7 +1313,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         // non è una richiesta, e innescato metterebbe la macchina fuori fase
         // con il paziente per sempre. Senza sforzo restano le perdite e il cuore.
         const sforzoValido = attivo
-          ? !attivo.muto
+          ? !attivoMuto
           : !(controllata && p.triggerControllata && p.perdita === 0 && p.cardio.ampiezza === 0)
         if (inAttesa !== null) {
           if (t >= inAttesa) parte = 'paziente'
@@ -1549,8 +1592,9 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
       const valvola = peep + (pawCiclo - peep) * Math.max(0, 1 - te / rampa)
       const giu = valvola - palv
       if (giu >= 0) {
+        // lo sforzo inefficace non chiude il circuito: chiuso è solo il trigger spento in controllata (e la tosse)
         const chiuso =
-          attivo?.muto === true ||
+          attivo?.tosse === true ||
           (controllata && !p.triggerControllata && modalita !== 'SIMV' && attivo?.apre !== true)
         // svuotato dalla tosse sotto la capacità funzionale, il polmone si riempie dalla macchina che tiene la
         // PEEP: col trigger chiuso la Paw restava sotto zero per secondi
@@ -1558,6 +1602,13 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         const rc = inAttesa !== null ? R_IN_ATTESA : chiuso && !svuotato ? R_CHIUSO : R_FLUSSO_CONTINUO
         Q = giu / (R + rc)
         paw = valvola - rc * Q
+        // Lo sforzo inefficace col trigger aperto prende dal flusso continuo meno della soglia; quello che chiede in
+        // più scava la Paw (equazione del polmone col flusso limitato). Saturazione morbida: niente gradino sul flusso.
+        const tetto = (FRAZ_SOGLIA_INEFFICACE * p.trigger) / 60
+        if (attivoMuto && attivo?.tosse !== true && !chiuso && !svuotato && inAttesa === null && Q > 0) {
+          Q = tetto * Math.tanh(Q / tetto)
+          paw = palv + R * Q
+        }
       } else {
         // Il freno della glottide: chi «trattiene» in espirazione — il
         // grugnito, la PEEP fatta da sé — mette una resistenza in più all'inizio

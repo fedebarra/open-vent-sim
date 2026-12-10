@@ -1,0 +1,29 @@
+# Open Vent Sim e le curve di Arnal
+
+Riferimento: J-M. Arnal, *Monitoring Mechanical Ventilation Using Ventilator Waveforms*, Springer 2018 (schermate reali, una figura per segno). Le figure del libro non sono riprodotte qui per diritti d'autore: per ogni punto si riporta il segno descritto da Arnal, quello che il motore faceva prima e quello che fa ora, misurato da una prova automatica.
+
+Il piano completo è in `PIANO-REALISMO-ARNAL.md`.
+
+## 1. Sforzo inefficace (§4.1.6, §5.7, §7.2.7)
+
+**Arnal.** Il flusso espiratorio devia verso lo zero senza attraversarlo, o lo supera di poco; la Paw scende di circa 1 cmH₂O. Lo sforzo perso cade presto nell'espirazione, con iperinflazione dinamica, ed è debole.
+
+**Prima.** Lo sforzo segnato come perso chiudeva il circuito: la Paw scendeva di 3–5 cmH₂O e il flusso passava la soglia di trigger senza aprire l'atto.
+
+**Ora.**
+- Lo sforzo perso è debole (metà dello sforzo che innesca gli atti) e cade presto nell'espirazione, subito dopo la fine dello sforzo precedente.
+- Col trigger aperto prende dal flusso continuo meno della soglia (al massimo il 40%, con saturazione morbida, senza gradino).
+- Solo gli sforzi che cominciano in espirazione sono inefficaci: quello che comincia dentro l'insufflazione è un reverse trigger, e torna uno sforzo qualunque.
+- Il circuito chiuso resta solo in controllata col trigger spento, dove al paziente arriva davvero solo il flusso di fondo.
+
+Misure di `tests/sforzo-inefficace-arnal.test.ts` (C 50 ml/cmH₂O, R 12 cmH₂O/l/s, sforzo al 60%, trigger 2 l/min; calo della Paw e flusso massimo nei 0,8 s dopo l'inizio di ogni sforzo perso in espirazione):
+
+| Modalità | Calo della Paw prima | Calo della Paw ora | Flusso massimo prima | Flusso massimo ora |
+|---|---|---|---|---|
+| PS 10/5 | 3,3–4,2 cmH₂O | 0,1–0,2 (fino a 1,5) | 3,9–5,1 l/min | sotto 0,8 l/min |
+| VC 450 ml, trigger acceso | — | 0,5–2,3 (mediana 1,3) | — | 0,8 l/min |
+| PC 15, trigger acceso | — | 0,1–2,0 (mediana 0,8) | — | 0,8 l/min |
+
+La prova fissa: mediana del calo sotto 2 cmH₂O e flusso sempre sotto la soglia di trigger, in PS, VC e PC.
+
+Una soglia di una prova esistente è cambiata, con il motivo nel commento: in `sforzo-311` l'entropia della Paw in PS di un paziente che lotta superava 1,5 volte quella del passivo grazie ai cali da occlusione; ora la supera di circa 1,46 volte, e la soglia è 1,25.

@@ -43,7 +43,9 @@ describe('entropia campionaria', () => {
     svuotaMemoriaMotore();
     const passivo = entropiaPaw(stato('VC', { frequenza: 0, intensita: 0 }), 60, 120)!;
     const lotta = entropiaPaw(stato('PS', { frequenza: 22, intensita: 0.7, variabilita: 1 }, { tipo: 'doppio-ciclo', quota: 0.3, insieme: [{ tipo: 'sforzo-inefficace', quota: 0.2 }] }), 60, 120)!;
-    expect(lotta).toBeGreaterThan(passivo * 1.5);
+    // Lo sforzo inefficace non chiude più il circuito (Arnal 2018, §4.1.6): in PS la Paw scende di poco. La lotta
+    // resta più irregolare del passivo (circa 1,46×), ma la soglia di 1,5× contava sui cali da occlusione.
+    expect(lotta).toBeGreaterThan(passivo * 1.25);
     const ie = entropiaPaw(stato('VC', { frequenza: 14, intensita: 0.5 }, { tipo: 'sforzo-inefficace', quota: 0.5 }), 60, 120)!;
     expect(ie).toBeGreaterThan(passivo * 1.5);
   });
