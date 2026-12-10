@@ -113,6 +113,13 @@ const R_CHIUSO = 50
  */
 export const ARTEFATTI_DI_SERIE = 1
 const SMORZAMENTO_VALVOLA = 0.15
+/**
+ * Il compartimento rapido (Arnal 2018, §2.2.3): circuito e vie aeree centrali, che si riempiono in un attimo mentre
+ * il regolatore porta su la pressione. Il sensore vede quel gas in più come una punta di flusso a inizio
+ * insufflazione, che si stacca dal resto solo quando il polmone prende poco flusso (impedenza alta, BPCO). Si
+ * riempie con la compliance del circuito (`COMPLIANCE_CIRCUITO`) e questa costante di tempo.
+ */
+const TAU_RAPIDO = 0.02
 /** E non più di tanto, in cmH₂O: nelle figure di Arnal l'assestamento resta entro 1–2 cmH₂O anche con salti grandi. */
 const SMORZAMENTO_MASSIMO = 2
 const FREQ_SMORZAMENTO = 9
@@ -1261,6 +1268,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
   let flussoPrima = 0
   let inAttesa: number | null = null
   let pawPrima = peep
+  let pRapido = peep
   let fasePrima = 2
   let pawCiclo = peep
   let pmusVisto = 0
@@ -1732,6 +1740,12 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
       rumorePaw = p.artefatti * RUMORE_PAW * rumore(stato.seme + 71, t, RUMORE_BANDA)
       rumoreFlusso = p.artefatti * RUMORE_FLUSSO * rumore(stato.seme + 73, t, RUMORE_BANDA)
     }
+    // Il compartimento rapido (Arnal §2.2.3): negli atti a pressione il regolatore riempie anche circuito e vie
+    // centrali, e il sensore lo vede. Negli atti a volume la macchina dà il suo flusso e il circuito se ne prende
+    // una parte: nessuna punta. Solo su ciò che si vede, con la catena di misura.
+    const pR = pRapido + (paw - pRapido) * Math.min(1, PASSO / TAU_RAPIDO)
+    const qRapido = fase === 0 && tipoAtto !== 'volume' && !inTosse ? Math.max(0, (COMPLIANCE_CIRCUITO * (pR - pRapido)) / PASSO / 1000) : 0
+    pRapido = pR
     pawPrima = paw
 
     // La perdita: il gas che esce dal bordo della maschera, e il pezzo che la
@@ -1741,7 +1755,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     // Le oscillazioni cardiache arrivano al flusso e alla pressione.
     // la perdita alla cuffia si vede: il sensore della macchina conta anche il gas che esce dalla cuffia, e in
     // espirazione quello non torna alla valvola. La curva del volume non torna a zero
-    const flussoLmin = (Q + residuo + qCuffia + vibra / R) * 60 + osc + rumoreFlusso
+    const flussoLmin = (Q + residuo + qCuffia + vibra / R + p.artefatti * qRapido) * 60 + osc + rumoreFlusso
     // ## Avanza
     const dV = Q * 1000 * PASSO
     V += dV

@@ -35,7 +35,7 @@ Il motore riproduce il picco espiratorio ridotto e la deviazione del flusso vers
 ## 6. Autotrigger (§4.1.8, §5.5, §7.2.8) — fatto: calo e picco verificati; il Ti non è più corto col drive di serie (vedi confronto)
 Picco di flusso più basso e Ti più corto degli atti innescati, niente deflessione prima del trigger. Già vero per il picco (circa 0,8 degli atti innescati); controllare il Ti in PS e fissarlo in una prova.
 
-## 7. Confondenti che il motore già fa, da fissare con una prova
+## 7. Confondenti che il motore già fa, da fissare con una prova — fatto: prove in `confondenti-arnal`; nuova la punta inspiratoria di §2.2.3; manca la punta espiratoria della limitazione al flusso (vedi confronto)
 Concavità della Paw in VC passivo da reclutamento e sovradistensione (§2.1.6, indice di stress), picco di flusso iniziale in BPCO (§2.2.3), espirazione attiva (§3.4), limitazione al flusso espiratorio bicompartimentale (§3.8), secrezioni (§3.9), auto-PEEP (§3.12–3.13), oscillazioni cardiache (§4.1.7). Per ciascuno: una situazione, il segno misurato, una prova.
 
 ## 8. Che cosa non c'è e può valere la pena

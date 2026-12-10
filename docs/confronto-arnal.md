@@ -82,3 +82,19 @@ Misure di `tests/segni-arnal-verifiche.test.ts` (C 50, R 10, curve pulite, media
 **5. Ciclaggio precoce (§4.1.18, §5.12).** Il paziente tira ancora quando la macchina stacca: il flusso espiratorio dei primi istanti è più basso. Flusso a 0,15 s dal ciclaggio, rispetto alle altre espirazioni dello stesso paziente: PS 0,75, PC 0,90, VC 0,46. La Paw sotto la PEEP subito dopo il ciclaggio, che Arnal mostra, ora c'è con le curve realistiche (punto 2), ma è la stessa per tutti gli atti: lo sforzo che continua non la rende più profonda.
 
 **6. Autotrigger (§4.1.8, §5.5).** Nessun calo della Paw prima dell'atto (0,0 cmH₂O, contro 0,4–0,75 degli atti innescati dal paziente) e picco di flusso più basso (0,68–0,83 degli atti innescati, secondo lo sforzo del paziente). Il Ti invece non è più corto: in PS l'atto passivo dura quanto vuole la costante di tempo (0,84 s con C 50 e R 10), mentre gli atti del paziente ciclano a 0,66–0,71 s perché lo sforzo che si rilascia fa scendere il flusso più in fretta. Arnal lo mostra più corto in pazienti con sforzi lunghi; con un drive breve come quello di serie non è un segno affidabile, e la prova non lo chiede.
+
+## 7. I confondenti: segni che non sono asincronie
+
+Misure di `tests/confondenti-arnal.test.ts`. Indice di stress (§2.1.6) e auto-PEEP (§3.12–3.13) avevano già le loro prove (`motore-32`, `riferimento-rtmaven`).
+
+| Segno (Arnal) | Situazione | Misura |
+|---|---|---|
+| Punta di flusso a inizio insufflazione con impedenza alta (§2.2.3) | PC 43 su PEEP 1, C 60, R 60 | **Nuovo.** Punta 76 l/min, poi 37 quasi costanti (Arnal: 95, poi 30). Nel polmone normale la punta non si stacca dal picco; in VC non c'è |
+| Espirazione attiva (§3.4) | PS 10/5 con espirio attivo | Flusso a 1 s dal ciclaggio −19 l/min contro −11 della passiva |
+| Limitazione al flusso espiratorio (§3.8) | PC, pressione di fine insufflazione 20, PEEP 8 o 0 | Togliendo la PEEP il flusso cresce di 1,7 volte nel polmone normale e non cresce nel limitato (0,97). Svuotamento in due tempi: il picco cade più presto che nel polmone normale |
+| Secrezioni (§3.9) | VC con secrezioni 0,5 e 1 | Oscillazioni veloci sul flusso espiratorio e sulla Paw, proporzionali alle secrezioni |
+| Oscillazioni cardiache (§4.1.7) | VC passivo, cuore a 70 e 110 | Distorsioni del flusso espiratorio che si ripetono col periodo del battito (entro 0,06 s) |
+
+**La punta a inizio insufflazione.** Arnal la spiega con due compartimenti: circuito e vie aeree centrali si riempiono in un attimo mentre il regolatore porta su la pressione, il polmone dietro una resistenza alta prende poi un flusso quasi costante. Il motore ora fa riempire un compartimento rapido con la compliance del circuito che già usava (2 ml/cmH₂O) e una costante di tempo di 0,02 s, solo negli atti a pressione: negli atti a volume la macchina dà il suo flusso. Con la pressione della figura di Arnal la punta viene 76 l/min contro i 95 della schermata, senza tarature apposta. Sta nella catena di misura: c'è con le curve realistiche, non in modalità didattica, e non cambia polmone, trigger e volumi.
+
+**Che cosa resta diverso.** Nella figura 2.2.3 c'è anche una punta espiratoria (−80 l/min, poi −20); nel motore il flusso espiratorio della BPCO grave parte da −25 senza punta, e la limitazione al flusso dà un picco che cade presto ma meno netto che nella figura 3.8 (alla stessa distanza dal picco, 0,79 del picco contro circa 0,35). Per farla servirebbe il compartimento rapido anche in espirazione, e la figura 1.8 (polmone normale, nessuna punta espiratoria visibile) dice che non può essere lo stesso compartimento del circuito: è la compressione dinamica delle vie centrali, che va legata alla limitazione al flusso. Non l'ho fatto.
