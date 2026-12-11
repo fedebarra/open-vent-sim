@@ -76,16 +76,47 @@ describe('limitazione al flusso espiratorio (§3.8)', () => {
     expect(flusso(0, 0) / flusso(0, 8)).toBeGreaterThan(1.4);
     expect(flusso(0.7, 0) / flusso(0.7, 8)).toBeLessThan(1.05);
   });
-  it('lo svuotamento ha due tempi: un picco che cade presto, poi una coda lenta', () => {
+  // la punta: picco, flusso 0,1 s dopo il picco, e il gas uscito in più nei primi 0,2 s
+  function punta(modalita: string, imp: Record<string, unknown>, fis: Record<string, unknown>) {
+    const s = stato(modalita, imp, fis);
+    const a = ultimo(s), f: number[] = [];
+    for (let t = a.fineInsp; t < a.fineInsp + 1; t += 0.005) f.push(campioneMotore(t, s).flusso);
+    const pk = Math.min(...f), i = f.indexOf(pk);
+    let ml = 0;
+    for (let k = 0; k < 40; k++) ml += ((f[40] - f[k]) * 0.005 * 1000) / 60;
+    return { pk, dopo: f[i + 20], ml, coda: f[100] };
+  }
+  const BPCO = { compliance: 80, resistenza: 25 };
+  it('con la limitazione il flusso espiratorio fa una punta e cade sulla coda in un decimo di secondo (fig. 3.8)', () => {
     svuotaMemoriaMotore();
-    const forma = (lim: number) => {
-      const s = stato('PC', { pressureTarget: 20, peep: 5, frequency: 12, ratio: '1:3' }, { compliance: 80, resistenza: 25, limitazioneFlusso: lim });
-      const a = ultimo(s), f: number[] = [];
-      for (let t = a.fineInsp; t < a.fineInsp + 2; t += 0.005) f.push(campioneMotore(t, s).flusso);
-      const pk = Math.min(...f);
-      return f[f.indexOf(pk) + 20] / pk;
-    };
-    expect(forma(0.6)).toBeLessThan(forma(0) - 0.1);
+    // la figura 3.8: VC a 20 l/min circa, punta −46, poi −15
+    const p = punta('VC', { volume: 500, peep: 5, frequency: 12, ratio: '1:3' }, { ...BPCO, limitazioneFlusso: 0.6 });
+    expect(p.pk).toBeLessThan(-40);
+    expect(p.dopo / p.pk).toBeLessThan(0.45);
+    // l'area della punta nei BPCO ventilati: 21–27 ml (Lourens, Intensive Care Med 2001)
+    expect(p.ml).toBeGreaterThan(15);
+    expect(p.ml).toBeLessThan(35);
+  });
+  it('senza limitazione niente punta: polmone normale, ARDS, BPCO senza limitazione', () => {
+    svuotaMemoriaMotore();
+    for (const [imp, fis] of [
+      [{ pressureTarget: 15, peep: 5, frequency: 15, ratio: '1:2' }, { compliance: 50, resistenza: 10 }],
+      [{ pressureTarget: 15, peep: 10, frequency: 25, ratio: '1:2' }, { compliance: 25, resistenza: 12 }],
+      [{ pressureTarget: 20, peep: 5, frequency: 12, ratio: '1:3' }, BPCO],
+    ] as const) {
+      const p = punta('PC', imp, fis);
+      expect(p.dopo / p.pk).toBeGreaterThan(0.7);
+    }
+  });
+  it('togliendo la PEEP la punta cresce e la coda no; con la PEEP sopra la pressione critica la punta sparisce', () => {
+    svuotaMemoriaMotore();
+    const fis = { ...BPCO, limitazioneFlusso: 0.6 };
+    const p5 = punta('PC', { pressureTarget: 20, peep: 5, frequency: 12, ratio: '1:3' }, fis);
+    const p0 = punta('PC', { pressureTarget: 25, peep: 0, frequency: 12, ratio: '1:3' }, fis);
+    const p10 = punta('PC', { pressureTarget: 15, peep: 10, frequency: 12, ratio: '1:3' }, fis);
+    expect(p0.ml).toBeGreaterThan(p5.ml);
+    expect(Math.abs(p0.coda / p5.coda - 1)).toBeLessThan(0.1);
+    expect(p10.dopo / p10.pk).toBeGreaterThan(0.85);
   });
 });
 

@@ -120,6 +120,13 @@ const SMORZAMENTO_VALVOLA = 0.15
  * riempie con la compliance del circuito (`COMPLIANCE_CIRCUITO`) e questa costante di tempo.
  */
 const TAU_RAPIDO = 0.02
+/**
+ * Le vie centrali che si comprimono in espirazione quando c'è la limitazione al flusso (Arnal §3.8): ml/cmH₂O e
+ * secondi. Danno l'area della punta misurata nei BPCO ventilati, 21–27 ml (Lourens, *Intensive Care Med* 2001),
+ * svuotata in circa un decimo di secondo (Ohya 1989, ivi citato).
+ */
+const C_CENTRALE = 2.5
+const TAU_CENTRALE = 0.035
 /** E non più di tanto, in cmH₂O: nelle figure di Arnal l'assestamento resta entro 1–2 cmH₂O anche con salti grandi. */
 const SMORZAMENTO_MASSIMO = 2
 const FREQ_SMORZAMENTO = 9
@@ -1271,6 +1278,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
   let pRapido = peep
   let fasePrima = 2
   let pawCiclo = peep
+  let pCentrale = peep
   let pmusVisto = 0
   // La Pmus come la vede il regolatore quando dovrebbe togliere gas: lo segue piano quando cala.
   let pmusSfiato = 0
@@ -1636,7 +1644,10 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
       if (attoCorrente) attoCorrente.limitato = true
     }
     if (fase === 2 && !inPausa) {
-      if (fineInsp === t) pawCiclo = pawPrima
+      if (fineInsp === t) {
+        pawCiclo = pawPrima
+        pCentrale = palv
+      }
       // L'espirazione: la valvola porta la Paw alla PEEP in poche decine di
       // millisecondi e poi la tiene; se il paziente tira, il flusso continuo
       // gli dà gas — o non gliene dà, se il trigger è chiuso.
@@ -1673,12 +1684,20 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         const valle = Math.max(valvola, p.pCrit)
         const libero = (valvola - palv) / Re
         let limitato = palv > valle ? (valle - palv) / Re : 0
-        // Il primo decimo di secondo esce il gas delle vie centrali: è la punta
-        // della scodella, prima che il segmento collassi.
+        // La punta della scodella (Arnal §3.8): le vie centrali a valle del punto di strozzatura si comprimono
+        // appena la valvola apre e il loro gas esce subito, poi il flusso cade sul limite. Un compartimento
+        // centrale di C_CENTRALE che si svuota con TAU_CENTRALE, dal plateau alla PEEP: 20–25 ml in un decimo di
+        // secondo, come l'area della punta misurata nei BPCO ventilati (Lourens, *Intensive Care Med* 2001).
+        // Cresce col dislivello sotto la pressione critica e sparisce quando la PEEP la raggiunge.
         if (p.pCrit > peep) {
-          const crollo = 1 - Math.exp(-te / 0.06)
-          limitato = libero + (limitato - libero) * crollo
           Q = Math.max(libero, limitato)
+          const c = Math.min(1, (p.pCrit - peep) / 3) * C_CENTRALE
+          if (c > 0 && pCentrale > valvola) {
+            // si svuota verso la valvola attraverso il tubo, con la costante di tempo TAU_CENTRALE
+            const qc = (pCentrale - valvola) / (TAU_CENTRALE / (c / 1000))
+            pCentrale -= (qc * PASSO * 1000) / c
+            Q -= qc
+          }
         } else Q = libero
         // La chiusura delle vie aeree: sotto la pressione di apertura le
         // piccole vie si chiudono e il gas resta dentro, alla pressione di
