@@ -2,7 +2,7 @@
 
 **A free, open-source simulator of ICU ventilator, anaesthesia machine and high-flow oxygen — with an instructor console that runs on your classroom's own network.**
 
-[Versione italiana](README.it.md) · Version 3.11.0 — 28 November 2026 · MIT licence
+[Versione italiana](README.it.md) · Version 3.12.0 — 11 December 2026 · MIT licence
 
 📄 **The paper:** [*Simulator development using natural language: clinician-led innovation through artificial intelligence*](https://doi.org/10.1186/s41077-026-00467-2), Advances in Simulation 2026. If you use Open Vent Sim in a course, a thesis or a paper, [please cite it](#11-how-to-cite).
 
@@ -68,9 +68,9 @@ Go to **[Releases](https://github.com/fedebarra/open-vent-sim/releases/latest)**
 
 | Your computer | File |
 |---|---|
-| Windows | `OpenVentSim-3.11.0-win-x64.exe` (installer) — or `OpenVentSim-3.11.0-portable.exe` (no install, just run it) |
-| Mac with Apple chip (M1, M2, M3, M4…) | `OpenVentSim-3.11.0-mac-arm64.dmg` |
-| Mac with Intel processor | `OpenVentSim-3.11.0-mac-x64.dmg` |
+| Windows | `OpenVentSim-3.12.0-win-x64.exe` (installer) — or `OpenVentSim-3.12.0-portable.exe` (no install, just run it) |
+| Mac with Apple chip (M1, M2, M3, M4…) | `OpenVentSim-3.12.0-mac-arm64.dmg` |
+| Mac with Intel processor | `OpenVentSim-3.12.0-mac-x64.dmg` |
 
 > If the `.dmg` won't open, download the `.zip` with the same name: double-click to extract, then drag **Open Vent Sim** into Applications.
 
@@ -249,6 +249,17 @@ The log survives closing and reopening the console.
 | I want the old (2.x) interface | In the browser, add `?legacy=1` to the address (stand-alone only). |
 
 ## 9. What's new
+
+### 3.12.0 — 11 December 2026
+
+Traces closer to real ICU screens, checked sign by sign against J-M. Arnal's atlas of ventilator waveforms (Springer 2018). All the measurements are in [`docs/confronto-arnal.md`](docs/confronto-arnal.md).
+
+- **Realistic curves by default.** Paw and flow have the fine noise of a real sensor, and right after cycling Paw dips just below PEEP and settles in two or three small oscillations, as the exhalation valve does. These are artefacts of what you see only: the lung, the trigger and the measured values do not change. The instructor can turn them down with *Realistic curves*; in the asynchronies teaching mode the curves are clean, so the sign being taught is not hidden by noise.
+- **Ineffective efforts as at the bedside.** A missed effort is weak and comes early in expiration: expiratory flow bends towards zero and Paw drops by about 1 cmH₂O, instead of the 3–5 cmH₂O of before.
+- **Pressure spike at the end of a supported breath.** In pressure support, when the patient suddenly releases a large effort or pushes to breathe out, Paw rises 2–5 cmH₂O above the target until the machine cycles.
+- **Two signs of the obstructed patient.** In pressure modes, with high impedance, inspiratory flow starts with a spike and then stays almost flat (circuit and central airways filling). With expiratory flow limitation, expiration starts with a spike of about 20–30 ml (the compressed central airways) and then falls onto a slow tail; removing PEEP makes the spike larger, not the tail.
+- **Pressure-targeted breaths**, calibrated on RTMaven: pressurisation limits the extra flow, flow starvation also in pressure modes, auto-triggers that are no longer lost.
+- **Signs that were already there, now fixed by automatic tests**: rounded flow with effort under support, premature cycling, auto-trigger, active expiration, secretions, cardiac oscillations.
 
 ### 3.11.0 — 28 November 2026
 
@@ -458,6 +469,12 @@ On GitHub the same reference is behind the **“Cite this repository”** button
 The dataset is licensed CC BY 4.0, so it can be reused with attribution:
 
 > Santos-Pulpón V, Suñol F, López-Aguilar J, de Haro C, Fernández-Gonzalo S, Gomà G, Diaz Santos E, Huhle R, Wittenstein J, Blanch L, Sarlabous L. *Real-time Agnostic Monitoring for Intensive Care (RAMIC-I)*, version 3.0. CORA Repositori de Dades de Recerca, 2025. [doi:10.34810/data2509](https://doi.org/10.34810/data2509)
+
+The 3.12 features draw on:
+
+- Arnal J-M. *Monitoring Mechanical Ventilation Using Ventilator Waveforms.* Springer, 2018. [doi:10.1007/978-3-319-58655-7](https://doi.org/10.1007/978-3-319-58655-7)
+- Lourens MS, van den Berg B, Hoogsteden HC, Bogaard JM. *Detection of flow limitation in mechanically ventilated patients.* Intensive Care Med 2001;27:1312–1320. [doi:10.1007/s001340101010](https://doi.org/10.1007/s001340101010)
+- Junhasavasdikul D et al. *Expiratory flow limitation during mechanical ventilation: real-time detection and physiological subtypes.* Crit Care 2024;28:171. [doi:10.1186/s13054-024-04953-9](https://doi.org/10.1186/s13054-024-04953-9)
 
 The 3.11 features also draw on:
 
