@@ -2,7 +2,7 @@
 
 **Simulatore gratuito e open-source di ventilatore, macchina d'anestesia e alti flussi — con la regia dell'istruttore sulla rete della tua aula.**
 
-[English version](README.md) · Versione 3.11.0 — 28 novembre 2026 · Licenza MIT
+[English version](README.md) · Versione 3.12.0 — 11 dicembre 2026 · Licenza MIT
 
 📄 **L'articolo:** [*Simulator development using natural language: clinician-led innovation through artificial intelligence*](https://doi.org/10.1186/s41077-026-00467-2), Advances in Simulation 2026. Se usi Open Vent Sim in un corso, una tesi o un lavoro, [citalo così](#11-come-citare).
 
@@ -68,9 +68,9 @@ Vai alla pagina **[Releases](https://github.com/fedebarra/open-vent-sim/releases
 
 | Il tuo computer | File da scaricare |
 |---|---|
-| Windows | `OpenVentSim-3.11.0-win-x64.exe` (installazione) — oppure `OpenVentSim-3.11.0-portable.exe` (senza installare, si apre e basta) |
-| Mac con chip Apple (M1, M2, M3, M4…) | `OpenVentSim-3.11.0-mac-arm64.dmg` |
-| Mac con processore Intel | `OpenVentSim-3.11.0-mac-x64.dmg` |
+| Windows | `OpenVentSim-3.12.0-win-x64.exe` (installazione) — oppure `OpenVentSim-3.12.0-portable.exe` (senza installare, si apre e basta) |
+| Mac con chip Apple (M1, M2, M3, M4…) | `OpenVentSim-3.12.0-mac-arm64.dmg` |
+| Mac con processore Intel | `OpenVentSim-3.12.0-mac-x64.dmg` |
 
 > Se il `.dmg` non si apre, scarica il `.zip` con lo stesso nome: doppio clic per estrarlo, poi trascina **Open Vent Sim** in Applicazioni.
 
@@ -249,6 +249,17 @@ Il registro resta salvato anche se chiudi e riapri la regia.
 | Voglio l'interfaccia vecchia (2.x) | Nel browser aggiungi `?legacy=1` all'indirizzo, da soli. |
 
 ## 9. Novità
+
+### 3.12.0 — 11 dicembre 2026
+
+Curve più vicine agli schermi veri della terapia intensiva, controllate segno per segno sull'atlante delle curve del ventilatore di J-M. Arnal (Springer 2018). Tutte le misure sono in [`docs/confronto-arnal.md`](docs/confronto-arnal.md).
+
+- **Curve realistiche di serie.** Paw e flusso hanno il rumore fine di un sensore vero, e subito dopo il ciclaggio la Paw scende appena sotto la PEEP e si assesta in due-tre piccole oscillazioni, come fa la valvola espiratoria. Sono artefatti di ciò che si vede e basta: polmone, trigger e valori misurati non cambiano. La regia può abbassarle con *Curve realistiche*; nella modalità didattica delle asincronie le curve sono pulite, perché il rumore non nasconda il segno che si insegna.
+- **Sforzi inefficaci come al letto.** Lo sforzo perso è debole e cade presto nell'espirazione: il flusso espiratorio piega verso lo zero e la Paw scende di circa 1 cmH₂O, invece dei 3–5 di prima.
+- **Punta di pressione a fine atto in supporto.** In pressione di supporto, quando il paziente molla di colpo un grande sforzo o spinge per espirare, la Paw sale di 2–5 cmH₂O sopra il bersaglio finché la macchina non cicla.
+- **Due segni dell'ostruito.** Negli atti a pressione, con impedenza alta, il flusso inspiratorio parte con una punta e poi resta quasi piatto (si riempiono circuito e vie centrali). Con la limitazione al flusso espiratorio l'espirazione parte con una punta di circa 20–30 ml (le vie centrali compresse) e poi cade su una coda lenta; togliendo la PEEP cresce la punta, non la coda.
+- **Atti a pressione** tarati su RTMaven: la pressurizzazione limita il flusso in più, fame di flusso anche in pressione, auto-trigger che non si perdono più.
+- **Segni che c'erano già, ora fissati da prove automatiche**: flusso arrotondato dallo sforzo in supporto, ciclaggio precoce, auto-trigger, espirazione attiva, secrezioni, oscillazioni cardiache.
 
 ### 3.11.0 — 28 novembre 2026
 
@@ -458,6 +469,12 @@ Su GitHub lo stesso riferimento è nel pulsante **«Cite this repository»** (fi
 Il dataset ha licenza CC BY 4.0, quindi si può riusare citandolo:
 
 > Santos-Pulpón V, Suñol F, López-Aguilar J, de Haro C, Fernández-Gonzalo S, Gomà G, Diaz Santos E, Huhle R, Wittenstein J, Blanch L, Sarlabous L. *Real-time Agnostic Monitoring for Intensive Care (RAMIC-I)*, versione 3.0. CORA Repositori de Dades de Recerca, 2025. [doi:10.34810/data2509](https://doi.org/10.34810/data2509)
+
+Le funzioni della 3.12 si basano su:
+
+- Arnal J-M. *Monitoring Mechanical Ventilation Using Ventilator Waveforms.* Springer, 2018. [doi:10.1007/978-3-319-58655-7](https://doi.org/10.1007/978-3-319-58655-7)
+- Lourens MS, van den Berg B, Hoogsteden HC, Bogaard JM. *Detection of flow limitation in mechanically ventilated patients.* Intensive Care Med 2001;27:1312–1320. [doi:10.1007/s001340101010](https://doi.org/10.1007/s001340101010)
+- Junhasavasdikul D et al. *Expiratory flow limitation during mechanical ventilation: real-time detection and physiological subtypes.* Crit Care 2024;28:171. [doi:10.1186/s13054-024-04953-9](https://doi.org/10.1186/s13054-024-04953-9)
 
 Le funzioni della 3.11 si basano anche su:
 

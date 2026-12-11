@@ -18,6 +18,18 @@ import { polmoneOra } from './fisica'
 import type { TipoAsincronia } from './asincronie'
 import { asincronieNelTempo, BLOCCO_SEC, prossimoInizioDisegnato } from './motore'
 
+/**
+ * Le curve che il device disegna. Di serie sono realistiche (`ARTEFATTI_DI_SERIE` in `motore.ts`): il rumore fine
+ * del sensore e la Paw che si assesta dopo il ciclaggio, come sugli schermi veri, perché è lì che si impara a
+ * leggerle. In modalità didattica invece si guarda un segno preciso — la tacca dello sforzo perso, la deviazione del
+ * flusso — e il rumore lo confonderebbe: le curve tornano pulite, qualunque cosa abbia scelto la regia. Si spegne la
+ * modalità e il realismo torna. È solo ciò che si vede: polmone, trigger e valori misurati non cambiano.
+ */
+export function curveDaMostrare(stato: StatoVentilatore, didattica: boolean): StatoVentilatore {
+  if (!didattica || stato.fisiologia.artefattiMisura === 0) return stato
+  return { ...stato, fisiologia: { ...stato.fisiologia, artefattiMisura: 0 } }
+}
+
 /** Il colore dei tratti asincroni: non è di nessuna curva, e si vede su tutte. */
 export const COLORE_ASINCRONIA = '#f0abfc'
 

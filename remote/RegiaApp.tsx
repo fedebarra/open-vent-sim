@@ -14,6 +14,7 @@ import { EVENT_LIBRARY, SequenceStep, parseSequence, EventDef } from './events';
 import { comandiScenario, parseScenario, scenarioDa } from './scenario';
 import { orologio, statoDa } from '../device/screens/scenario/ventilatore/istantanea';
 import { entropiaPaw, ptpMus } from '../device/screens/scenario/ventilatore/sforzo';
+import { ARTEFATTI_DI_SERIE } from '../device/screens/scenario/ventilatore/motore';
 import { SCENARI_PRONTI, type ScenarioPronto } from './scenari';
 import { Tour } from '../tour/Tour';
 import { REGIA_STEPS } from '../tour/regia';
@@ -884,6 +885,8 @@ const MechanicsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; on
   // OVS 3.11: artifacts from the 2026 review (fig. 2): cuff leak in invasive ventilation, vibrating exhalation valve
   const [cuff, setCuff] = useState(num(f.perditaCuffia, 0));
   const [valve, setValve] = useState(num(f.valvolaEspiratoria, 0));
+  // Arnal 2018: the measurement chain of a real screen (sensor noise, exhalation valve settling); 0 = clean waveforms
+  const [artefatti, setArtefatti] = useState(num(f.artefattiMisura, ARTEFATTI_DI_SERIE));
   // A quadro: the patch is only the fields the picture touches, so the
   // director's other choices stay where they are.
   const toggle = (q: QuadroMeccanica) => {
@@ -899,11 +902,11 @@ const MechanicsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; on
   const cambi = [
     [s.cardiacOsc, osc, f.oscillazioniCardiache ?? 0], [s.pesBaseline, pes, f.pesBasale ?? 0], [s.aop, aop, f.aperturaVie ?? 0],
     [s.expBrake, freno, f.sforzoEspiratorio], [s.activeExp, ea, d.espirioAttivo ?? 0], [s.variability, vari, d.variabilita ?? 0],
-    [s.valveFlutter, valve, f.valvolaEspiratoria ?? 0], ...(ist.ambiente === 'invasiva' ? [[s.cuffLeak, cuff, f.perditaCuffia ?? 0]] : []),
+    [s.valveFlutter, valve, f.valvolaEspiratoria ?? 0], [s.measureArtifacts, artefatti, f.artefattiMisura ?? ARTEFATTI_DI_SERIE], ...(ist.ambiente === 'invasiva' ? [[s.cuffLeak, cuff, f.perditaCuffia ?? 0]] : []),
     ...(ist.ambiente === 'niv' ? [[s.maskLeak, leakOn ? leak : '–', f.perditaMaschera ?? '–']] : []),
   ].filter(([, nuovo, ora]) => nuovo !== ora).map(([nome, nuovo]) => `${nome} → ${nuovo}`);
   const apply = () => onApply({
-    fisiologia: { oscillazioniCardiache: osc, pesBasale: pes, aperturaVie: aop, sforzoEspiratorio: freno, valvolaEspiratoria: valve, ...(ist.ambiente === 'niv' ? { perditaMaschera: leakOn ? leak : null } : {}), ...(ist.ambiente === 'invasiva' ? { perditaCuffia: cuff } : {}) },
+    fisiologia: { oscillazioniCardiache: osc, pesBasale: pes, aperturaVie: aop, sforzoEspiratorio: freno, valvolaEspiratoria: valve, artefattiMisura: artefatti, ...(ist.ambiente === 'niv' ? { perditaMaschera: leakOn ? leak : null } : {}), ...(ist.ambiente === 'invasiva' ? { perditaCuffia: cuff } : {}) },
     drive: { espirioAttivo: ea, variabilita: vari, responsivo: resp, forma: auto ? null : forma },
   }, cambi.length ? cambi.join(' · ') : s.tabMechanics, 0);
   return (
@@ -926,6 +929,8 @@ const MechanicsTab: React.FC<{ s: RemoteStrings; tr: Tr; ist: VentIstantanea; on
         <Slider testId="sl-variability" label={s.variability} value={vari} min={0} max={1} step={0.05} digits={2} live={d.variabilita ?? 0} nowLabel={s.now} onChange={setVari} />
         {ist.ambiente === 'invasiva' && <Slider testId="sl-cuff-leak" label={s.cuffLeak} value={cuff} min={0} max={30} step={1} unit="l/min" live={f.perditaCuffia ?? 0} nowLabel={s.now} onChange={setCuff} />}
         {ist.ambiente !== 'alto-flusso' && <Slider testId="sl-valve" label={`${s.valveFlutter}${valve > 0 ? ` (${valve < 0.34 ? s.mild : valve < 0.67 ? s.moderate : s.severe})` : ''}`} value={valve} min={0} max={1} step={0.05} digits={2} live={f.valvolaEspiratoria ?? 0} nowLabel={s.now} onChange={setValve} />}
+        {ist.ambiente !== 'alto-flusso' && <Slider testId="sl-artefatti" label={s.measureArtifacts} value={artefatti} min={0} max={1} step={0.1} digits={1} live={f.artefattiMisura ?? ARTEFATTI_DI_SERIE} nowLabel={s.now} onChange={setArtefatti} />}
+        {ist.ambiente !== 'alto-flusso' && <p className="text-slate-400 text-xs -mt-1">{s.measureArtifactsHint}</p>}
       </div>
       {ist.ambiente === 'niv' && (
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 items-end">

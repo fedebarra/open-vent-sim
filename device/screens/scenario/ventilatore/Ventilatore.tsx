@@ -96,7 +96,7 @@ import {
 import { creaOnde, nelTrigger, puntoOnda, SEGUITO_VUOTO, seguiStato, statoAllIstante, type Seguito } from './onde'
 // OVS 3.1: loop e pressioni alveolare/muscolare
 import { Loop } from './Loop'
-import { asincroniaAl, COLORE_ASINCRONIA, zoneNelTempo } from './didattica'
+import { asincroniaAl, COLORE_ASINCRONIA, curveDaMostrare, zoneNelTempo } from './didattica'
 import type { TipoAsincronia } from './asincronie'
 import { Eit } from './VistaEit'
 import { PosizionamentoCatetere } from './VistaCatetere'
@@ -243,7 +243,7 @@ function frazioneSweep(t: number, origine: number, finestra: number): number {
 }
 
 export function Ventilatore({
-  stato,
+  stato: statoRegia,
   attiManuali = null,
   misure,
   allarmi,
@@ -266,6 +266,8 @@ export function Ventilatore({
   pressioniDidattiche = false,
   asincronieDidattiche = false,
 }: VentilatoreProps) {
+  // In modalità didattica delle asincronie le curve sono pulite (`curveDaMostrare` in `didattica.ts`).
+  const stato = useMemo(() => curveDaMostrare(statoRegia, asincronieDidattiche), [statoRegia, asincronieDidattiche])
   const t = useT()
   const [cassetto, setCassetto] = useState<Cassetto | null>(null)
   /**

@@ -97,11 +97,56 @@ const RITARDO_TRIGGER = 0.05
 const R_IN_ATTESA = 8
 /**
  * La resistenza del circuito **chiuso**: quando il trigger non può aprire — in
- * controllata, o per lo sforzo inefficace — al paziente arriva solo il bias
- * flow, e tirando scava la Paw invece di prendersi aria. È la firma dello
- * sforzo perso: una tacca piccola sul flusso, una più netta sulla pressione.
+ * controllata col trigger spento — al paziente arriva solo il bias flow, e
+ * tirando scava la Paw invece di prendersi aria.
  */
 const R_CHIUSO = 50
+/**
+ * La catena di misura (Arnal 2018): la Paw che, all'apertura della valvola
+ * espiratoria, oscilla e si smorza — come frazione del salto di pressione, a
+ * che frequenza, con che costante di tempo e per quanto — e il rumore fine del
+ * sensore, in cmH₂O e l/min, con la sua banda (estrazioni al secondo).
+ */
+/**
+ * Di serie le curve sono come sugli schermi veri: chi impara a leggerle al letto le vedrà così. La modalità didattica
+ * delle asincronie le vuole pulite (`curveDaMostrare`), perché lì si guarda il segno e il rumore lo nasconderebbe.
+ */
+export const ARTEFATTI_DI_SERIE = 1
+const SMORZAMENTO_VALVOLA = 0.15
+/**
+ * Il compartimento rapido (Arnal 2018, §2.2.3): circuito e vie aeree centrali, che si riempiono in un attimo mentre
+ * il regolatore porta su la pressione. Il sensore vede quel gas in più come una punta di flusso a inizio
+ * insufflazione, che si stacca dal resto solo quando il polmone prende poco flusso (impedenza alta, BPCO). Si
+ * riempie con la compliance del circuito (`COMPLIANCE_CIRCUITO`) e questa costante di tempo.
+ */
+const TAU_RAPIDO = 0.02
+/**
+ * Le vie centrali che si comprimono in espirazione quando c'è la limitazione al flusso (Arnal §3.8): ml/cmH₂O e
+ * secondi. Danno l'area della punta misurata nei BPCO ventilati, 21–27 ml (Lourens, *Intensive Care Med* 2001),
+ * svuotata in circa un decimo di secondo (Ohya 1989, ivi citato).
+ */
+const C_CENTRALE = 2.5
+const TAU_CENTRALE = 0.035
+/** E non più di tanto, in cmH₂O: nelle figure di Arnal l'assestamento resta entro 1–2 cmH₂O anche con salti grandi. */
+const SMORZAMENTO_MASSIMO = 2
+const FREQ_SMORZAMENTO = 9
+const TAU_SMORZAMENTO = 0.1
+const DURATA_SMORZAMENTO = 0.35
+const RUMORE_PAW = 0.15
+const RUMORE_FLUSSO = 0.5
+const RUMORE_BANDA = 40
+/**
+ * Lo sforzo inefficace non è un'occlusione: è uno sforzo che la macchina non
+ * vede (Arnal 2018, §4.1.6 e §5.7; Thille 2006). Col trigger aperto il
+ * paziente prende gas dal flusso continuo, ma meno della soglia (altrimenti
+ * l'atto partirebbe): il flusso espiratorio devia verso lo zero senza
+ * attraversarlo e la Paw scende di circa 1 cmH₂O. Ed è debole: una frazione
+ * dello sforzo che innesca gli atti.
+ */
+const FRAZ_SOGLIA_INEFFICACE = 0.4
+const AMPIEZZA_INEFFICACE = 0.5
+/** Dopo la fine dello sforzo che ha aperto l'atto prima, in secondi (in media): presto nell'espirazione. */
+const ANTICIPO_INEFFICACE = 0.35
 /**
  * Quanto ci mette la valvola espiratoria a portare la Paw alla PEEP, in
  * secondi. Una macchina vera non stacca in un istante: la pressione scende in
@@ -122,6 +167,19 @@ const TAU_REGOLATORE = 0.06
 const GUADAGNO_REGOLATORE = 0.5
 /** E non di più, in cmH₂O: oltre, la valvola di sicurezza o il trigger fanno il resto. */
 const SCOSTAMENTO_MASSIMO = 6
+/**
+ * Ma il regolatore non è simmetrico. Per seguire uno sforzo che cresce apre la
+ * valvola inspiratoria, in fretta; quando lo sforzo cala di colpo — il
+ * paziente che molla, o che spinge per uscire — dovrebbe togliere gas, e a
+ * valvola espiratoria chiusa non può: il flusso cala più in fretta di quanto
+ * la macchina insegua e la Paw sale sopra il bersaglio prima del ciclaggio
+ * (Arnal 2018, §4.1.19, §4.1.20, §5.13, §5.14: 2–5 cmH₂O). Il tempo con cui se
+ * ne accorge, in secondi, e quanta parte del calo di Pmus arriva alla Paw.
+ */
+const TAU_SFIATO = 0.15
+const GUADAGNO_SFIATO = 1.5
+/** Sotto questo scarto di Pmus (cmH₂O) la valvola espiratoria, che perde un poco, basta: niente punta coi rilasci lenti. */
+const SOGLIA_SFIATO = 1.5
 /**
  * Il regolatore non solo insegue in ritardo: può aggiungere flusso
  * solo così in fretta. La pressurizzazione impostata ne fissa l'aggressività:
@@ -392,6 +450,8 @@ interface Parametri {
   perditaCuffia: number
   /** La valvola espiratoria che vibra: l'ampiezza in cmH₂O, 0 se non vibra. */
   valvola: number
+  /** Gli artefatti della catena di misura, 0 (curve pulite) – 1 (come sugli schermi veri). */
+  artefatti: number
   /** Si ventila con la maschera. */
   niv: boolean
   /** NIV, perdita oltre il 95%: il flusso della pausa in l/s, 0 se la macchina continua a ventilare. */
@@ -629,7 +689,20 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
         ampiezza: drive.intensita * PMUSC_MASSIMA * Math.max(0.2, v) * scarico,
         muto: spontanea && dellAtto(k, sfas + k * periodo)?.tipo === 'sforzo-inefficace',
       })
-      if (sforzi[sforzi.length - 1].muto) eventi.push({ t: sforzi[sforzi.length - 1].t0, tipo: 'sforzo-inefficace' })
+      // Lo sforzo inefficace è debole e cade presto nell'espirazione, quando il flusso espiratorio è ancora alto
+      // (iperinflazione dinamica): lo devia verso lo zero senza attraversarlo. A flusso già fermo uno sforzo
+      // visibile aprirebbe il trigger.
+      const ultimo = sforzi[sforzi.length - 1]
+      if (ultimo.muto) {
+        ultimo.ampiezza *= AMPIEZZA_INEFFICACE
+        // l'ultimo sforzo inspiratorio prima di questo (l'espirio attivo ha ampiezza negativa)
+        const prima = sforzi.slice(0, -1).reverse().find((x) => x.ampiezza > 0 && !x.tosse) ?? null
+        if (prima && !prima.muto) {
+          const finePrima = prima.t0 + prima.salita + prima.tenuta + prima.discesa
+          ultimo.t0 = Math.min(ultimo.t0, finePrima + ANTICIPO_INEFFICACE * (0.6 + 0.8 * estrazione(stato.seme + 61, k)))
+        }
+        eventi.push({ t: ultimo.t0, tipo: 'sforzo-inefficace' })
+      }
       // L'espirio attivo: dopo lo sforzo, gli addominali. Cade nella seconda
       // metà dell'espirazione e finisce prima che cominci lo sforzo dopo.
       const ea = Math.min(1, Math.max(0, stato.drive.espirioAttivo ?? 0))
@@ -820,9 +893,12 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
             sforzi.push({ t0: t + tempi.Ti + (Ttot - tempi.Ti) * 0.4, salita: 0.3, tenuta: 0.05, discesa: 0.35, ampiezza: Math.max(3, ampiezza * 0.6), muto: true })
             eventi.push({ t: t + tempi.Ti + (Ttot - tempi.Ti) * 0.4, tipo })
           } else {
+            // Solo gli sforzi che cominciano in espirazione: quello che comincia dentro l'insufflazione della
+            // macchina è un reverse trigger, non uno sforzo inefficace.
             for (const s of sforzi)
-              if (s.t0 >= t && s.t0 < t + Ttot && s.ampiezza > 0 && !s.muto) {
+              if (s.t0 >= t + tempi.Ti && s.t0 < t + Ttot && s.ampiezza > 0 && !s.muto) {
                 s.muto = true
+                s.ampiezza *= AMPIEZZA_INEFFICACE
                 eventi.push({ t: s.t0, tipo })
               }
           }
@@ -947,6 +1023,7 @@ function parametri(stato: StatoVentilatore, da: number, a: number): Parametri {
     niv: stato.ambiente === 'niv',
     perditaCuffia: stato.ambiente === 'invasiva' && (fis.perditaCuffia ?? 0) > 0 ? (fis.perditaCuffia ?? 0) / 60 / Math.sqrt(10) : 0,
     valvola: Math.min(1, Math.max(0, fis.valvolaEspiratoria ?? 0)) * 1.5,
+    artefatti: Math.min(1, Math.max(0, fis.artefattiMisura ?? ARTEFATTI_DI_SERIE)),
     flussoPausa: stato.ambiente === 'niv' ? FLUSSO_PAUSA[Math.min(2, Math.max(0, Math.round(imp.perditaEccessiva ?? 0)))] : 0,
     E1,
     E2,
@@ -1165,6 +1242,11 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
   let tenutaDa = Number.NEGATIVE_INFINITY
   const controllata = modalita === 'VC' || modalita === 'PC' || modalita === 'PRVC' || modalita === 'SIMV'
   const cursore = { i: 0 }
+  // Uno sforzo segnato come inefficace che comincia durante un'insufflazione o una pausa non è inefficace (è un
+  // reverse trigger o uno sforzo dentro l'atto): torna uno sforzo qualunque, con la sua ampiezza piena. Si decide
+  // mentre si simula, perché solo allora si sa in che fase comincia.
+  const ripristinati = new Set<Sforzo>()
+  let cursoreMuto = 0
   const ritorno = ritornoDi(p)
 
   // Lo stato dell'integratore.
@@ -1193,9 +1275,13 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
   let flussoPrima = 0
   let inAttesa: number | null = null
   let pawPrima = peep
+  let pRapido = peep
   let fasePrima = 2
   let pawCiclo = peep
+  let pCentrale = peep
   let pmusVisto = 0
+  // La Pmus come la vede il regolatore quando dovrebbe togliere gas: lo segue piano quando cala.
+  let pmusSfiato = 0
   let autoInnesco = false
   // La Pmus che il regolatore ha già compensato col flusso, al passo che la salita gli consente.
   let pmusCompensata = 0
@@ -1221,7 +1307,18 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
       inizio += BLOCCO_SEC
       out = bloccoVuoto(inizio, p.eadi !== null)
     }
-    const { valore: pmus, attivo, tosse: inTosse } = pmusDi(p.sforzi, t, cursore)
+    while (cursoreMuto < p.sforzi.length && p.sforzi[cursoreMuto].t0 <= t) {
+      const s = p.sforzi[cursoreMuto++]
+      if (s.muto && !s.tosse && s.ampiezza > 0 && fase !== 2 && t - s.t0 < 2 * PASSO) ripristinati.add(s)
+    }
+    const { valore: pmusGrezza, attivo, tosse: inTosse } = pmusDi(p.sforzi, t, cursore)
+    let pmus = pmusGrezza
+    for (const s of ripristinati) {
+      const u = t - s.t0
+      if (u >= s.salita + s.tenuta + s.discesa) ripristinati.delete(s)
+      else if (u >= 0) pmus += s.ampiezza * (1 / AMPIEZZA_INEFFICACE - 1) * formaA(s, u)
+    }
+    const attivoMuto = attivo?.muto === true && !ripristinati.has(attivo)
     const eOra = p.eadi ? eadiA(p, t, cursoreEAdi) : 0
     if (neuro) {
       if (!Number.isFinite(eBase)) (eBase = eOra), (eLiscia = eOra)
@@ -1232,6 +1329,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     }
     // Quello che il regolatore ha già visto dello sforzo: la Pmus, in ritardo.
     pmusVisto += (pmus - pmusVisto) * Math.min(1, PASSO / TAU_REGOLATORE)
+    pmusSfiato += (pmus - pmusSfiato) * Math.min(1, PASSO / (pmus < pmusSfiato ? TAU_SFIATO : TAU_REGOLATORE))
     const palvSenza = peep + ritorno(V)
     const palv = palvSenza - pmus
     const osc = p.cardio.ampiezza > 0 ? cardiaco(t, p.cardio.frequenza) * p.cardio.ampiezza * 4 : 0
@@ -1270,7 +1368,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         // non è una richiesta, e innescato metterebbe la macchina fuori fase
         // con il paziente per sempre. Senza sforzo restano le perdite e il cuore.
         const sforzoValido = attivo
-          ? !attivo.muto
+          ? !attivoMuto
           : !(controllata && p.triggerControllata && p.perdita === 0 && p.cardio.ampiezza === 0)
         if (inAttesa !== null) {
           if (t >= inAttesa) parte = 'paziente'
@@ -1492,7 +1590,13 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         const oltre = dentro - p.salita
         const sovra = SOVRAELONGAZIONE * Math.max(0, 1 - p.salita / SALITA_SENZA_SOVRA)
         if (sovra > 0 && oltre >= 0) paw += livello * sovra * Math.exp(-oltre / 0.035) * Math.cos(2 * Math.PI * 7 * oltre)
-        if (!inTosse) paw -= Math.max(-SCOSTAMENTO_MASSIMO, Math.min(SCOSTAMENTO_MASSIMO, GUADAGNO_REGOLATORE * (pmus - pmusVisto)))
+        // In supporto lo sforzo che cresce scava la Paw finché il regolatore non lo insegue; quello che cala la alza, di
+        // più e più a lungo, perché a valvola espiratoria chiusa la macchina non sa togliere gas. Negli atti a tempo la
+        // spinta ha già il suo modello (`R_SFIATO`: la valvola che apre), e il regolatore resta simmetrico.
+        if (!inTosse && tipoAtto === 'supporto') {
+          paw -= Math.min(SCOSTAMENTO_MASSIMO, GUADAGNO_REGOLATORE * Math.max(0, pmus - pmusVisto))
+          paw += Math.min(SCOSTAMENTO_MASSIMO, GUADAGNO_SFIATO * Math.max(0, pmusSfiato - pmus - SOGLIA_SFIATO))
+        } else if (!inTosse) paw -= Math.max(-SCOSTAMENTO_MASSIMO, Math.min(SCOSTAMENTO_MASSIMO, GUADAGNO_REGOLATORE * (pmus - pmusVisto)))
         // Il flusso in più non arriva più in fretta di quanto la salita consente; quello che manca scava la Paw.
         pmusCompensata = Math.min(pmusVisto, pmusCompensata + (RINCORSA_REGOLATORE / Math.max(0.05, p.salita)) * PASSO)
         if (!inTosse) paw -= Math.min(SCAVO_MASSIMO, Math.max(0, pmusVisto - pmusCompensata))
@@ -1540,7 +1644,10 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
       if (attoCorrente) attoCorrente.limitato = true
     }
     if (fase === 2 && !inPausa) {
-      if (fineInsp === t) pawCiclo = pawPrima
+      if (fineInsp === t) {
+        pawCiclo = pawPrima
+        pCentrale = palv
+      }
       // L'espirazione: la valvola porta la Paw alla PEEP in poche decine di
       // millisecondi e poi la tiene; se il paziente tira, il flusso continuo
       // gli dà gas — o non gliene dà, se il trigger è chiuso.
@@ -1549,8 +1656,9 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
       const valvola = peep + (pawCiclo - peep) * Math.max(0, 1 - te / rampa)
       const giu = valvola - palv
       if (giu >= 0) {
+        // lo sforzo inefficace non chiude il circuito: chiuso è solo il trigger spento in controllata (e la tosse)
         const chiuso =
-          attivo?.muto === true ||
+          attivo?.tosse === true ||
           (controllata && !p.triggerControllata && modalita !== 'SIMV' && attivo?.apre !== true)
         // svuotato dalla tosse sotto la capacità funzionale, il polmone si riempie dalla macchina che tiene la
         // PEEP: col trigger chiuso la Paw restava sotto zero per secondi
@@ -1558,6 +1666,13 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         const rc = inAttesa !== null ? R_IN_ATTESA : chiuso && !svuotato ? R_CHIUSO : R_FLUSSO_CONTINUO
         Q = giu / (R + rc)
         paw = valvola - rc * Q
+        // Lo sforzo inefficace col trigger aperto prende dal flusso continuo meno della soglia; quello che chiede in
+        // più scava la Paw (equazione del polmone col flusso limitato). Saturazione morbida: niente gradino sul flusso.
+        const tetto = (FRAZ_SOGLIA_INEFFICACE * p.trigger) / 60
+        if (attivoMuto && attivo?.tosse !== true && !chiuso && !svuotato && inAttesa === null && Q > 0) {
+          Q = tetto * Math.tanh(Q / tetto)
+          paw = palv + R * Q
+        }
       } else {
         // Il freno della glottide: chi «trattiene» in espirazione — il
         // grugnito, la PEEP fatta da sé — mette una resistenza in più all'inizio
@@ -1569,12 +1684,20 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
         const valle = Math.max(valvola, p.pCrit)
         const libero = (valvola - palv) / Re
         let limitato = palv > valle ? (valle - palv) / Re : 0
-        // Il primo decimo di secondo esce il gas delle vie centrali: è la punta
-        // della scodella, prima che il segmento collassi.
+        // La punta della scodella (Arnal §3.8): le vie centrali a valle del punto di strozzatura si comprimono
+        // appena la valvola apre e il loro gas esce subito, poi il flusso cade sul limite. Un compartimento
+        // centrale di C_CENTRALE che si svuota con TAU_CENTRALE, dal plateau alla PEEP: 20–25 ml in un decimo di
+        // secondo, come l'area della punta misurata nei BPCO ventilati (Lourens, *Intensive Care Med* 2001).
+        // Cresce col dislivello sotto la pressione critica e sparisce quando la PEEP la raggiunge.
         if (p.pCrit > peep) {
-          const crollo = 1 - Math.exp(-te / 0.06)
-          limitato = libero + (limitato - libero) * crollo
           Q = Math.max(libero, limitato)
+          const c = Math.min(1, (p.pCrit - peep) / 3) * C_CENTRALE
+          if (c > 0 && pCentrale > valvola) {
+            // si svuota verso la valvola attraverso il tubo, con la costante di tempo TAU_CENTRALE
+            const qc = (pCentrale - valvola) / (TAU_CENTRALE / (c / 1000))
+            pCentrale -= (qc * PASSO * 1000) / c
+            Q -= qc
+          }
         } else Q = libero
         // La chiusura delle vie aeree: sotto la pressione di apertura le
         // piccole vie si chiudono e il gas resta dentro, alla pressione di
@@ -1618,6 +1741,30 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     // oscillazioni così veloci. Si vede su Paw e flusso, e basta.
     let vibra = 0
     if (p.valvola > 0 && fase === 2 && !inPausa) vibra = p.valvola * Math.sin(2 * Math.PI * 7 * t + 0.6 * rumore(stato.seme + 53, t, 0.7))
+    // ## La catena di misura (Arnal 2018, §2.1, §3.12, §4.1.19)
+    //
+    // Sugli schermi veri la Paw, appena la valvola espiratoria apre, scende sotto la PEEP e risale: due-tre
+    // oscillazioni smorzate in un quarto di secondo, tanto più ampie quanto più alto il salto di pressione. E
+    // Paw e flusso hanno un rumore fine. Sono la valvola e il sensore, non il paziente: si sommano a ciò che si
+    // vede, come la vibrazione, e il polmone e il trigger non li sentono.
+    let rumorePaw = 0
+    let rumoreFlusso = 0
+    if (p.artefatti > 0 && !inPausa) {
+      // l'oscillazione comincia quando la valvola ha portato la Paw alla PEEP, e la oltrepassa
+      const dopo = t - fineInsp - Math.max(RAMPA_VALVOLA, Math.abs(pawCiclo - peep) / PENDENZA_VALVOLA)
+      // dopo la tosse la valvola apre su un salto enorme e la curva la governa la tosse: niente assestamento
+      if (fase === 2 && dopo >= 0 && dopo < DURATA_SMORZAMENTO && t - ultimaTosse > 1) {
+        vibra -= p.artefatti * Math.min(SMORZAMENTO_MASSIMO, SMORZAMENTO_VALVOLA * Math.max(0, pawCiclo - peep)) * Math.exp(-dopo / TAU_SMORZAMENTO) * Math.sin(2 * Math.PI * FREQ_SMORZAMENTO * dopo)
+      }
+      rumorePaw = p.artefatti * RUMORE_PAW * rumore(stato.seme + 71, t, RUMORE_BANDA)
+      rumoreFlusso = p.artefatti * RUMORE_FLUSSO * rumore(stato.seme + 73, t, RUMORE_BANDA)
+    }
+    // Il compartimento rapido (Arnal §2.2.3): negli atti a pressione il regolatore riempie anche circuito e vie
+    // centrali, e il sensore lo vede. Negli atti a volume la macchina dà il suo flusso e il circuito se ne prende
+    // una parte: nessuna punta. Solo su ciò che si vede, con la catena di misura.
+    const pR = pRapido + (paw - pRapido) * Math.min(1, PASSO / TAU_RAPIDO)
+    const qRapido = fase === 0 && tipoAtto !== 'volume' && !inTosse ? Math.max(0, (COMPLIANCE_CIRCUITO * (pR - pRapido)) / PASSO / 1000) : 0
+    pRapido = pR
     pawPrima = paw
 
     // La perdita: il gas che esce dal bordo della maschera, e il pezzo che la
@@ -1627,7 +1774,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
     // Le oscillazioni cardiache arrivano al flusso e alla pressione.
     // la perdita alla cuffia si vede: il sensore della macchina conta anche il gas che esce dalla cuffia, e in
     // espirazione quello non torna alla valvola. La curva del volume non torna a zero
-    const flussoLmin = (Q + residuo + qCuffia + vibra / R) * 60 + osc
+    const flussoLmin = (Q + residuo + qCuffia + vibra / R + p.artefatti * qRapido) * 60 + osc + rumoreFlusso
     // ## Avanza
     const dV = Q * 1000 * PASSO
     V += dV
@@ -1711,7 +1858,7 @@ function* integraCatena(stato: StatoVentilatore, primo: number, fino: number): G
 
     // ## Si scrive, se si è dentro il blocco
     const scrivi = (b: Blocco, q: number) => {
-      b.paw[q] = paw + vibra + (p.cardio.ampiezza > 0 ? osc * 0.02 : 0)
+      b.paw[q] = paw + vibra + rumorePaw + (p.cardio.ampiezza > 0 ? osc * 0.02 : 0)
       b.flusso[q] = flussoLmin
       b.volume[q] = Math.max(0, vDisplay)
       b.vPolmone[q] = V
@@ -1874,6 +2021,7 @@ function chiaveBase(stato: StatoVentilatore): string {
     f.perditaMaschera ?? -1,
     f.perditaCuffia ?? 0,
     f.valvolaEspiratoria ?? 0,
+    f.artefattiMisura ?? ARTEFATTI_DI_SERIE,
     Math.round((f.peepMemoria ?? 0) * 2) / 2,
     Math.round((f.atelettasia ?? 0) * 20) / 20,
     f.monopolmonare ?? '-',
